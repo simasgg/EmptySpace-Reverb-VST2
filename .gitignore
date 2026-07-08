@@ -1,18 +1,63 @@
-# Build output (per project) — includes the generated deploy/ folder and TestHarness .wav renders
+# ===========================================================================
+# EmptySpace VST2 — .gitignore   (.NET 10 / C#  ·  Rider  ·  Visual Studio)
+# ===========================================================================
+
+# ---- Build output ---------------------------------------------------------
+# Per-project bin/obj. This also covers the generated plugin deploy/ folder
+# (bin/x64/<cfg>/net10.0-windows/deploy) and any TestHarness .wav renders
+# written under bin.
 [Bb]in/
 [Oo]bj/
 
-# TestHarness renders, if run from the repo root
+# Other publish / build artifacts
+[Oo]ut/
+[Pp]ublish/
+artifacts/
+*.binlog
+msbuild.log
+msbuild.err
+msbuild.wrn
+
+# ---- TestHarness renders (when run from the repo root) --------------------
 emptyspace_*.wav
 
+# ---- Tests & code coverage ------------------------------------------------
+[Tt]est[Rr]esult*/
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+
+# ---- NuGet ----------------------------------------------------------------
+*.nupkg
+*.snupkg
+[Pp]ackages/
+.nuget/
+project.lock.json
+project.fragment.lock.json
+
+# ---- IDEs / editors -------------------------------------------------------
 # Rider / IntelliJ
 .idea/
+*.sln.iml
 
 # Visual Studio
 .vs/
 *.user
 *.suo
+*.userprefs
 
-# Local Claude Code settings + atomic-write temp files (a shared .claude/settings.json stays tracked)
+# VS Code (uncomment if you don't want to share a workspace config)
+# .vscode/
+
+# ---- OS cruft -------------------------------------------------------------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store
+
+# ---- Claude Code ----------------------------------------------------------
+# Local overrides + atomic-write temp files (a shared .claude/settings.json stays tracked)
 .claude/settings.local.json
 .claude/*.tmp.*
