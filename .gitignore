@@ -1,0 +1,18 @@
+# Build output (per project) — includes the generated deploy/ folder and TestHarness .wav renders
+[Bb]in/
+[Oo]bj/
+
+# TestHarness renders, if run from the repo root
+emptyspace_*.wav
+
+# Rider / IntelliJ
+.idea/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+
+# Local Claude Code settings + atomic-write temp files (a shared .claude/settings.json stays tracked)
+.claude/settings.local.json
+.claude/*.tmp.*
