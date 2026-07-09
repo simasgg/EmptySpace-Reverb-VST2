@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Let the test project reach internal DSP units (PreDelayLine, comb/all-pass) directly. -->
+    <InternalsVisibleTo Include="EmptySpace.Tests" />
+  </ItemGroup>
+
+</Project>

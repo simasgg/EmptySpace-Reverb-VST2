@@ -1,0 +1,116 @@
+using EmptySpace.Dsp.Freeverb;
+using EmptySpace.Dsp.Plate;
+using EmptySpace.Dsp.Shared;
+using EmptySpace.TestHarness;
+
+// Offline reverb harness.
+//   Usage: EmptySpace.TestHarness [input.wav] [output.wav]
+// With no input, a built-in test signal is generated and its dry version written next to the output.
+
+// args:  (none) -> generate signal to ./emptyspace_out.wav
+//        <path>  -> if it exists, use as input (default output); otherwise use as output path
+//        <in> <out> -> process <in>, write <out>
+//        --freeverb / --plate -> pick the engine (default: plate). Flag is stripped from the paths.
+var mode = ReverbMode.Plate;
+var positional = new List<string>();
+foreach (var a in args)
+{
+    if (a.Equals("--freeverb", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Freeverb;
+    else if (a.Equals("--plate", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Plate;
+    else positional.Add(a);
+}
+args = positional.ToArray();
+
+string? inputPath = null;
+var outputPath = Path.GetFullPath("emptyspace_out.wav");
+if (args.Length == 1)
+{
+    if (File.Exists(args[0])) inputPath = args[0];
+    else outputPath = Path.GetFullPath(args[0]);
+}
+else if (args.Length >= 2)
+{
+    inputPath = args[0];
+    outputPath = Path.GetFullPath(args[1]);
+}
+
+WavFile input;
+if (inputPath != null)
+{
+    input = WavFile.Read(inputPath);
+    Console.WriteLine($"Input : {inputPath}  ({input.Length} frames @ {input.SampleRate} Hz)");
+}
+else
+{
+    input = SignalGen.TestSignal(44100);
+    var dryPath = Path.Combine(Path.GetDirectoryName(outputPath)!, "emptyspace_dry.wav");
+    input.Write(dryPath);
+    Console.WriteLine($"Input : generated test signal ({input.Length} frames @ {input.SampleRate} Hz)");
+    Console.WriteLine($"Dry   : {dryPath}");
+}
+
+var sampleRate = input.SampleRate;
+
+IReverbEngine reverb = mode == ReverbMode.Freeverb ? new ReverbEngine() : new PlateReverbEngine();
+reverb.Prepare(sampleRate, 512);
+reverb.Size = 0.7f;
+reverb.Damping = 0.4f;
+reverb.Width = 1.0f;
+reverb.Mix = 0.35f;
+reverb.PreDelayMs = 20f;
+Console.WriteLine($"Engine: {mode}");
+Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms");
+
+var tail = sampleRate * 3;
+var total = input.Length + tail;
+var left = new float[total];
+var right = new float[total];
+Array.Copy(input.Left, left, input.Length);
+Array.Copy(input.Right, right, input.Length);
+
+const int block = 512;
+for (var pos = 0; pos < total; pos += block)
+    reverb.Process(left, right, pos, Math.Min(block, total - pos));
+
+Analyze(left, right, sampleRate);
+
+new WavFile { SampleRate = sampleRate, Left = left, Right = right }.Write(outputPath);
+Console.WriteLine($"Output: {outputPath}");
+return;
+
+static void Analyze(float[] l, float[] r, int sampleRate)
+{
+    var peak = 0f;
+    double sumSq = 0;
+    var finite = true;
+    for (var i = 0; i < l.Length; i++)
+    {
+        float a = MathF.Abs(l[i]), b = MathF.Abs(r[i]);
+        if (a > peak)
+            peak = a;
+
+        if (b > peak)
+            peak = b;
+
+        sumSq += (double)l[i] * l[i] + (double)r[i] * r[i];
+        if (!float.IsFinite(l[i]) || !float.IsFinite(r[i]))
+            finite = false;
+    }
+    var rms = Math.Sqrt(sumSq / (2.0 * l.Length));
+    Console.WriteLine($"Stats : peak={peak:F4}  rms={rms:F5}  finite={finite}");
+
+    var win = sampleRate / 4;
+    Console.Write("Decay : ");
+    for (var start = 0; start < l.Length; start += win)
+    {
+        var end = Math.Min(start + win, l.Length);
+        double s = 0; var c = 0;
+        for (var i = start; i < end; i++)
+        {
+            s += (double)l[i] * l[i] + (double)r[i] * r[i];
+            c += 2;
+        }
+        Console.Write($"{(c > 0 ? Math.Sqrt(s / c) : 0):F4} ");
+    }
+    Console.WriteLine("(250ms RMS windows)");
+}
