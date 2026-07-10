@@ -1,3 +1,4 @@
+using System.Globalization;
 using EmptySpace.Dsp.Freeverb;
 using EmptySpace.Dsp.Plate;
 using EmptySpace.Dsp.Shared;
@@ -11,13 +12,20 @@ using EmptySpace.TestHarness;
 //        <path>  -> if it exists, use as input (default output); otherwise use as output path
 //        <in> <out> -> process <in>, write <out>
 //        --freeverb / --plate -> pick the engine (default: plate). Flag is stripped from the paths.
+//        --bass <0..1> -> low-frequency decay (0.5 = neutral; <0.5 tighter, >0.5 bigger). Optional.
 var mode = ReverbMode.Plate;
+float? bass = null;
 var positional = new List<string>();
-foreach (var a in args)
+for (var i = 0; i < args.Length; i++)
 {
+    var a = args[i];
     if (a.Equals("--freeverb", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Freeverb;
-    else if (a.Equals("--plate", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Plate;
-    else positional.Add(a);
+    else if
+        (a.Equals("--plate", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Plate;
+    else if
+        (a.Equals("--bass", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) bass = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else
+        positional.Add(a);
 }
 args = positional.ToArray();
 
@@ -58,8 +66,11 @@ reverb.Damping = 0.4f;
 reverb.Width = 1.0f;
 reverb.Mix = 0.35f;
 reverb.PreDelayMs = 20f;
+if (bass is { } b)
+    reverb.Bass = b;
+
 Console.WriteLine($"Engine: {mode}");
-Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms");
+Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Bass={reverb.Bass} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms");
 
 var tail = sampleRate * 3;
 var total = input.Length + tail;

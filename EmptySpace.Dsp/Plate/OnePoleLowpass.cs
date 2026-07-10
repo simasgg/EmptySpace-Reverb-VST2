@@ -20,7 +20,7 @@ internal sealed class OnePoleLowpass
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float Process(float input)
     {
-        state = DspUtil.Undenormalize(state + Coeff * (input - state));
+        state = DspHelper.Undenormalize(state + Coeff * (input - state));
 
         return state;
     }

@@ -26,6 +26,7 @@ public sealed class ReverbEngine : IReverbEngine
     private const float ScaleRoom = 0.28f;
     private const float OffsetRoom = 0.7f;   // Size 0..1 -> comb feedback 0.70..0.98
     private const float ScaleDamp = 0.4f;
+    private const float BassCrossoverHz = 500f;   // low/mid split for the Bass control
     private const float MaxPreDelayMs = 250f;
     private const float SmoothTimeSeconds = 0.02f;   // parameter glide time constant (~20 ms)
 
@@ -41,6 +42,7 @@ public sealed class ReverbEngine : IReverbEngine
 
     private float size = 0.5f;
     private float damping = 0.5f;
+    private float bass = 0.5f;
     private float width = 1f;
     private float mix = 0.3f;
     private float preDelayMs;
@@ -90,6 +92,16 @@ public sealed class ReverbEngine : IReverbEngine
         }
     }
 
+    public float Bass
+    {
+        get => bass;
+        set
+        {
+            bass = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
     public float Width
     {
         get => width;
@@ -134,11 +146,14 @@ public sealed class ReverbEngine : IReverbEngine
     {
         this.sampleRate = sampleRate <= 0 ? 44100.0 : sampleRate;
 
+        var bassCoeff = 1f - MathF.Exp(-2f * MathF.PI * BassCrossoverHz / (float)this.sampleRate);
         for (var c = 0; c < NumCombs; c++)
         {
             var sizeL = ScaleTuning(CombTuning[c], this.sampleRate);
             combL[c].SetSize(sizeL);
             combR[c].SetSize(sizeL + StereoSpread);
+            combL[c].BassCutoff = bassCoeff;
+            combR[c].BassCutoff = bassCoeff;
         }
         for (var a = 0; a < NumAllPasses; a++)
         {
@@ -227,10 +242,12 @@ public sealed class ReverbEngine : IReverbEngine
         damp2 = 1f - damp1;
         inputGain = freeze ? 0f : FixedGain;
 
+        var bassGain = freeze ? 1f : MathF.Pow(feedback, 1f / DspHelper.BassMultiplier(bass) - 1f);
+
         for (var c = 0; c < NumCombs; c++)
         {
-            combL[c].Feedback = feedback; combL[c].Damp1 = damp1; combL[c].Damp2 = damp2;
-            combR[c].Feedback = feedback; combR[c].Damp1 = damp1; combR[c].Damp2 = damp2;
+            combL[c].Feedback = feedback; combL[c].Damp1 = damp1; combL[c].Damp2 = damp2; combL[c].BassGain = bassGain;
+            combR[c].Feedback = feedback; combR[c].Damp1 = damp1; combR[c].Damp2 = damp2; combR[c].BassGain = bassGain;
         }
 
         wet1Target = width * 0.5f + 0.5f;

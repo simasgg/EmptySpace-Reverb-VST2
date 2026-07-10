@@ -31,7 +31,7 @@ internal sealed class AllpassFilter
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public float Process(float input)
     {
-        var buffered = DspUtil.Undenormalize(buffer[index]);
+        var buffered = DspHelper.Undenormalize(buffer[index]);
         var output = -input + buffered;
         buffer[index] = input + buffered * Feedback;
         if (++index >= buffer.Length)

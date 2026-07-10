@@ -26,12 +26,15 @@ internal sealed class EditorTheme : IDisposable
 
     public SolidBrush TextBrightBrush { get; }
     public SolidBrush TextDimBrush { get; }
+    public SolidBrush SliderTrackBrush { get; }
+    public SolidBrush AccentBrush { get; }
     public Pen TrackPen { get; }
     public Pen AccentPen { get; }
     public Pen IndicatorPen { get; }
     public Pen EdgePen { get; }
 
     private Color Track { get; } = Color.FromArgb(0x37, 0x3E, 0x4C);
+    private Color SliderTrack { get; } = Color.FromArgb(0x26, 0x2B, 0x35);
     private Color TextBright { get; } = Color.FromArgb(0xDA, 0xE1, 0xEC);
     private Color TextDim { get; } = Color.FromArgb(0x84, 0x8D, 0x9E);
 
@@ -39,6 +42,8 @@ internal sealed class EditorTheme : IDisposable
     {
         TextBrightBrush = new SolidBrush(TextBright);
         TextDimBrush = new SolidBrush(TextDim);
+        SliderTrackBrush = new SolidBrush(SliderTrack);
+        AccentBrush = new SolidBrush(Accent);
         EdgePen = new Pen(KnobEdge, 1.5f);
         TrackPen = new Pen(Track, 5f)
         {
@@ -67,6 +72,8 @@ internal sealed class EditorTheme : IDisposable
         ValueFont.Dispose();
         TextBrightBrush.Dispose();
         TextDimBrush.Dispose();
+        SliderTrackBrush.Dispose();
+        AccentBrush.Dispose();
         TrackPen.Dispose();
         AccentPen.Dispose();
         IndicatorPen.Dispose();

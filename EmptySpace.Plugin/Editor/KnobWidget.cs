@@ -29,7 +29,7 @@ internal sealed class KnobWidget(string name, VstParameterManager manager, float
 
     public override void Paint(Graphics g, EditorTheme theme)
     {
-        DrawCentered(g, Name.ToUpperInvariant(), theme.LabelFont, theme.TextDimBrush, new RectangleF(Bounds.Left, Bounds.Top, Bounds.Width, 16f));
+        EditorDraw.DrawCentered(g, Name.ToUpperInvariant(), theme.LabelFont, theme.TextDimBrush, new RectangleF(Bounds.Left, Bounds.Top, Bounds.Width, 16f));
 
         float x = center.X - radius, y = center.Y - radius, d = radius * 2f;
         var sweep = SweepAngle * Position;
@@ -57,15 +57,6 @@ internal sealed class KnobWidget(string name, VstParameterManager manager, float
         var to = new PointF(center.X + cos * (faceRadius - 3f), center.Y + sin * (faceRadius - 3f));
         g.DrawLine(theme.IndicatorPen, from, to);
 
-        DrawCentered(g, format(RawValue), theme.ValueFont, theme.TextBrightBrush, new RectangleF(Bounds.Left, center.Y + radius + 2f, Bounds.Width, 16f));
-    }
-
-    private static void DrawCentered(Graphics g, string text, Font font, Brush brush, RectangleF rect)
-    {
-        using var format = new StringFormat();
-        format.Alignment = StringAlignment.Center;
-        format.LineAlignment = StringAlignment.Center;
-
-        g.DrawString(text, font, brush, rect, format);
+        EditorDraw.DrawCentered(g, format(RawValue), theme.ValueFont, theme.TextBrightBrush, new RectangleF(Bounds.Left, center.Y + radius + 2f, Bounds.Width, 16f));
     }
 }

@@ -16,12 +16,13 @@ public class EngineInvariantTests
 
     private static IReverbEngine Create(ReverbMode mode) => mode == ReverbMode.Freeverb ? new ReverbEngine() : new PlateReverbEngine();
 
-    private static IReverbEngine Make(ReverbMode mode, float mix = 0.5f, float size = 0.7f, float damping = 0.4f, float width = 1f, int sampleRate = SampleRate)
+    private static IReverbEngine Make(ReverbMode mode, float mix = 0.5f, float size = 0.7f, float damping = 0.4f, float bass = 0.5f, float width = 1f, int sampleRate = SampleRate)
     {
         var r = Create(mode);
         r.Prepare(sampleRate, 512);
         r.Size = size;
         r.Damping = damping;
+        r.Bass = bass;
         r.Width = width;
         r.Mix = mix;
         r.PreDelayMs = 0f;
@@ -47,6 +48,25 @@ public class EngineInvariantTests
         {
             sum += (double)l[i] * l[i] + (double)r[i] * r[i];
             count += 2;
+        }
+
+        return count > 0 ? Math.Sqrt(sum / count) : 0;
+    }
+
+    private static double LowBandRms(float[] l, float[] r, int start, int end)
+    {
+        var a = 1f - MathF.Exp(-2f * MathF.PI * 500f / SampleRate);
+        float sl = 0f, sr = 0f;
+        double sum = 0; var count = 0;
+        for (var i = 0; i < end && i < l.Length; i++)
+        {
+            sl += a * (l[i] - sl);
+            sr += a * (r[i] - sr);
+            if (i >= start)
+            {
+                sum += (double)sl * sl + (double)sr * sr;
+                count += 2;
+            }
         }
 
         return count > 0 ? Math.Sqrt(sum / count) : 0;
@@ -283,5 +303,109 @@ public class EngineInvariantTests
         Assert.True(preFreeze > 0, "no tail before freeze");
         Assert.True(early > 0, "freeze produced no sustain");
         Assert.True(late <= early * 1.5, $"frozen tail is growing (early={early}, late={late})");
+    }
+
+    [Theory]
+    [InlineData(ReverbMode.Plate)]
+    [InlineData(ReverbMode.Freeverb)]
+    public void Bass_Above_Neutral_Lengthens_Low_Tail(ReverbMode mode)
+    {
+        var neutral = Make(mode, mix: 1f, bass: 0.5f);
+        var boosted = Make(mode, mix: 1f, bass: 1.0f);
+        var (nl, nr) = Impulse(SampleRate * 3);
+        var (bl, br) = Impulse(SampleRate * 3);
+        neutral.Process(nl, nr, nl.Length);
+        boosted.Process(bl, br, bl.Length);
+
+        var lateNeutral = LowBandRms(nl, nr, SampleRate * 2, SampleRate * 3);
+        var lateBoosted = LowBandRms(bl, br, SampleRate * 2, SampleRate * 3);
+        Assert.True(lateBoosted > lateNeutral * 1.1, $"bass boost should lengthen the low tail (neutral={lateNeutral}, boosted={lateBoosted})");
+    }
+
+    [Theory]
+    [InlineData(ReverbMode.Plate)]
+    [InlineData(ReverbMode.Freeverb)]
+    public void Bass_Below_Neutral_Shortens_Low_Tail(ReverbMode mode)
+    {
+        var neutral = Make(mode, mix: 1f, bass: 0.5f);
+        var shortened = Make(mode, mix: 1f, bass: 0.0f);
+        var (nl, nr) = Impulse(SampleRate * 3);
+        var (sl, sr) = Impulse(SampleRate * 3);
+        neutral.Process(nl, nr, nl.Length);
+        shortened.Process(sl, sr, sl.Length);
+
+        var lateNeutral = LowBandRms(nl, nr, SampleRate * 2, SampleRate * 3);
+        var lateShort = LowBandRms(sl, sr, SampleRate * 2, SampleRate * 3);
+        Assert.True(lateShort < lateNeutral * 0.9, $"bass cut should shorten the low tail (neutral={lateNeutral}, short={lateShort})");
+    }
+
+    [Theory]
+    [InlineData(ReverbMode.Plate)]
+    [InlineData(ReverbMode.Freeverb)]
+    public void Freeze_Stays_Bounded_With_Bass_Boost(ReverbMode mode)
+    {
+        var rev = Make(mode, mix: 1f, size: 0.6f, damping: 0.5f, bass: 1.0f);
+
+        const int warm = SampleRate / 2;
+        var wl = new float[warm];
+        var wr = new float[warm];
+        for (var i = 0; i < warm; i++)
+        {
+            wl[i] = 0.5f * MathF.Sin(i * 0.05f);
+            wr[i] = 0.5f * MathF.Sin(i * 0.045f);
+        }
+
+        rev.Process(wl, wr, warm);
+        rev.Freeze = true;
+
+        const int n = SampleRate * 4;
+        var l = new float[n];
+        var r = new float[n];
+        rev.Process(l, r, n);
+
+        for (var i = 0; i < n; i++)
+            Assert.True(float.IsFinite(l[i]) && float.IsFinite(r[i]), $"frozen output non-finite at {i}");
+
+        var early = WindowRms(l, r, 0, SampleRate / 4);
+        var late = WindowRms(l, r, n - SampleRate / 4, n);
+        Assert.True(early > 0, "freeze produced no sustain");
+        Assert.True(late <= early * 1.5, $"frozen tail grew with a bass boost (early={early}, late={late})");
+    }
+
+    [Theory]
+    [InlineData(ReverbMode.Plate)]
+    [InlineData(ReverbMode.Freeverb)]
+    public void Render_Is_BlockSize_Invariant_With_Bass(ReverbMode mode)
+    {
+        const int n = SampleRate * 2;
+        var refL = new float[n];
+        var refR = new float[n];
+        for (var i = 0; i < n; i++)
+        {
+            refL[i] = 0.5f * MathF.Sin(i * 0.031f) + 0.3f * MathF.Sin(i * 0.117f);
+            refR[i] = 0.4f * MathF.Sin(i * 0.043f) - 0.25f * MathF.Sin(i * 0.091f);
+        }
+
+        var oneL = (float[])refL.Clone();
+        var oneR = (float[])refR.Clone();
+        Make(mode, bass: 0.85f).Process(oneL, oneR, n);
+
+        var blkL = (float[])refL.Clone();
+        var blkR = (float[])refR.Clone();
+        var rev = Make(mode, bass: 0.85f);
+        int[] blocks = [1, 32, 512, 7, 333, 1024, 17];
+        int pos = 0, bi = 0;
+        while (pos < n)
+        {
+            var len = Math.Min(blocks[bi++ % blocks.Length], n - pos);
+            rev.Process(blkL, blkR, pos, len);
+            pos += len;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            Assert.True(oneL[i] == blkL[i], $"L differs at {i}: one-shot={oneL[i]} blocked={blkL[i]}");
+            Assert.True(oneR[i] == blkR[i], $"R differs at {i}: one-shot={oneR[i]} blocked={blkR[i]}");
+        }
     }
 }

@@ -25,4 +25,15 @@ internal static class EditorDraw
 
         return path;
     }
+
+    public static void DrawCentered(Graphics g, string text, Font font, Brush brush, RectangleF rect)
+    {
+        using var format = new StringFormat
+        {
+            Alignment = StringAlignment.Center,
+            LineAlignment = StringAlignment.Center
+        };
+
+        g.DrawString(text, font, brush, rect, format);
+    }
 }

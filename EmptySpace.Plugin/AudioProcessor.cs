@@ -37,7 +37,7 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
     private float modeMixTarget = 1f;
     private float modeSmoothCoeff = 0.001f;
 
-    private float lastMix = -1f, lastSize = -1f, lastDamping = -1f, lastWidth = -1f, lastPreDelay = -1f;
+    private float lastMix = -1f, lastSize = -1f, lastDamping = -1f, lastBass = -1f, lastWidth = -1f, lastPreDelay = -1f;
     private bool lastFreeze;
 
     public bool Bypass { get; set; }
@@ -107,6 +107,7 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
         var mix = p.MixManager.CurrentValue;
         var size = p.SizeManager.CurrentValue;
         var damping = p.DampingManager.CurrentValue;
+        var bass = p.BassManager.CurrentValue;
         var width = p.WidthManager.CurrentValue;
         var preDelay = p.PreDelayManager.CurrentValue;
         var freeze = p.FreezeManager.CurrentValue >= 0.5f;
@@ -130,6 +131,13 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
             freeverb.Damping = damping;
             plate.Damping = damping;
             lastDamping = damping;
+        }
+
+        if (bass != lastBass)
+        {
+            freeverb.Bass = bass;
+            plate.Bass = bass;
+            lastBass = bass;
         }
 
         if (width != lastWidth)

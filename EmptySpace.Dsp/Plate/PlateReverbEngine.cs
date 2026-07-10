@@ -37,6 +37,8 @@ public sealed class PlateReverbEngine : IReverbEngine
     private const float DecayMin = 0.40f, DecayRange = 0.54f;
     private const float TankDampAmount = 0.90f;
     private const float BandwidthDampAmount = 0.35f;
+    private const float BassCrossoverHz = 500f;
+    private const float BassStrength = 2f;
     private const float InputScale = 1.0f;
     private const float WetTrim = 0.6f;
     private const float ExcursionDepthMs = 0.40f;
@@ -53,6 +55,7 @@ public sealed class PlateReverbEngine : IReverbEngine
     private readonly PlateDelay delay1L = new(), delay2L = new(), delay1R = new(), delay2R = new();
     private readonly PlateAllpass apf2L = new(), apf2R = new();
     private readonly OnePoleLowpass dampL = new(), dampR = new();
+    private readonly LowShelf bassL = new(), bassR = new();
 
     private readonly int[] tap = new int[14];
 
@@ -62,7 +65,7 @@ public sealed class PlateReverbEngine : IReverbEngine
     private double excInc;
     private float excDepthSamples;
 
-    private float size = 0.5f, damping = 0.5f, width = 1f, mix = 0.3f, preDelayMs;
+    private float size = 0.5f, damping = 0.5f, bass = 0.5f, width = 1f, mix = 0.3f, preDelayMs;
     private bool freeze;
 
     private float decay, inputGain;
@@ -96,6 +99,16 @@ public sealed class PlateReverbEngine : IReverbEngine
         set
         {
             damping = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
+    public float Bass
+    {
+        get => bass;
+        set
+        {
+            bass = Clamp01(value);
             UpdateDerived();
         }
     }
@@ -162,6 +175,10 @@ public sealed class PlateReverbEngine : IReverbEngine
         preDelay.SetSampleRate(this.sampleRate, MaxPreDelayMs, SmoothTimeSeconds);
         smoothCoeff = 1f - MathF.Exp(-1f / (SmoothTimeSeconds * (float)this.sampleRate));
 
+        var bassCoeff = 1f - MathF.Exp(-2f * MathF.PI * BassCrossoverHz / (float)this.sampleRate);
+        bassL.Cutoff = bassCoeff;
+        bassR.Cutoff = bassCoeff;
+
         prepared = true;
         UpdateDerived();
         Reset();
@@ -178,6 +195,7 @@ public sealed class PlateReverbEngine : IReverbEngine
         apf2L.Clear(); apf2R.Clear();
         delay1L.Clear(); delay2L.Clear(); delay1R.Clear(); delay2R.Clear();
         dampL.Clear(); dampR.Clear();
+        bassL.Clear(); bassR.Clear();
         excPhase = 0.0;
 
         wet1 = wet1Target;
@@ -212,12 +230,12 @@ public sealed class PlateReverbEngine : IReverbEngine
             excPhase += excInc;
 
             var aL = apf1L.Process(split + decay * delay2R.Tap(delay2R.Length), excL);
-            var lpL = dampL.Process(delay1L.Process(aL));
+            var lpL = bassL.Process(dampL.Process(delay1L.Process(aL)));
             var a2L = apf2L.Process(decay * lpL);
             delay2L.Process(a2L);
 
             var aR = apf1R.Process(split + decay * delay2L.Tap(delay2L.Length), excR);
-            var lpR = dampR.Process(delay1R.Process(aR));
+            var lpR = bassR.Process(dampR.Process(delay1R.Process(aR)));
             var a2R = apf2R.Process(decay * lpR);
             delay2R.Process(a2R);
 
@@ -243,6 +261,10 @@ public sealed class PlateReverbEngine : IReverbEngine
         dampL.Coeff = tankOpen;
         dampR.Coeff = tankOpen;
         bandwidth.Coeff = 1f - damping * BandwidthDampAmount;
+
+        var bassGain = freeze ? 1f : MathF.Pow(decay, BassStrength * (1f / DspHelper.BassMultiplier(bass) - 1f));
+        bassL.Gain = bassGain;
+        bassR.Gain = bassGain;
 
         wet1Target = width * 0.5f + 0.5f;
         wet2Target = (1f - width) * 0.5f;
