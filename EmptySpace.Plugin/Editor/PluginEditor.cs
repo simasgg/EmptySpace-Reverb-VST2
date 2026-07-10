@@ -12,10 +12,10 @@ namespace EmptySpace.Plugin.Editor;
 /// host-provided parent window via <see cref="WinFormsControlWrapper{T}"/> (which reparents the
 /// control onto the host's window handle).
 /// </summary>
-internal sealed class PluginEditor(PluginParameters parameters) : IVstPluginEditor
+internal sealed class PluginEditor(ReverbParameters parameters) : IVstPluginEditor
 {
     private readonly WinFormsControlWrapper<ReverbEditorControl> wrapper = new();
-    private readonly PluginParameters parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
+    private readonly ReverbParameters parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
 
     /// <summary>Fixed editor size; the host reads this to size the plugin window before opening.</summary>
     public Rectangle Bounds => new(0, 0, ReverbEditorControl.EditorWidth, ReverbEditorControl.EditorHeight);

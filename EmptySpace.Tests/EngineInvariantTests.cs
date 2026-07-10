@@ -14,7 +14,7 @@ public class EngineInvariantTests
 {
     private const int SampleRate = 44100;
 
-    private static IReverbEngine Create(ReverbMode mode) => mode == ReverbMode.Freeverb ? new ReverbEngine() : new PlateReverbEngine();
+    private static IReverbEngine Create(ReverbMode mode) => mode == ReverbMode.Freeverb ? new FreeverbEngine() : new PlateReverbEngine();
 
     private static IReverbEngine Make(ReverbMode mode, float mix = 0.5f, float size = 0.7f, float damping = 0.4f, float bass = 0.5f, float width = 1f, float modDepth = 0.2f, float modRate = 0.5f, int sampleRate = SampleRate)
     {
@@ -45,7 +45,8 @@ public class EngineInvariantTests
 
     private static double WindowRms(float[] l, float[] r, int start, int end)
     {
-        double sum = 0; int count = 0;
+        var sum = 0.0;
+        var count = 0;
         for (var i = start; i < end && i < l.Length; i++)
         {
             sum += (double)l[i] * l[i] + (double)r[i] * r[i];
@@ -59,7 +60,8 @@ public class EngineInvariantTests
     {
         var a = 1f - MathF.Exp(-2f * MathF.PI * 500f / SampleRate);
         float sl = 0f, sr = 0f;
-        double sum = 0; var count = 0;
+        var sum = 0.0;
+        var count = 0;
         for (var i = 0; i < end && i < l.Length; i++)
         {
             sl += a * (l[i] - sl);
@@ -220,7 +222,7 @@ public class EngineInvariantTests
             pos += len;
         }
 
-        for (int i = 0; i < n; i++)
+        for (var i = 0; i < n; i++)
         {
             Assert.True(oneL[i] == blkL[i], $"L differs at {i}: one-shot={oneL[i]} blocked={blkL[i]}");
             Assert.True(oneR[i] == blkR[i], $"R differs at {i}: one-shot={oneR[i]} blocked={blkR[i]}");
@@ -256,7 +258,11 @@ public class EngineInvariantTests
 
         var l = new float[SampleRate];
         var r = new float[SampleRate];
-        for (var i = 0; i < SampleRate; i++) { l[i] = 0.3f; r[i] = 0.3f; }
+        for (var i = 0; i < SampleRate; i++)
+        {
+            l[i] = 0.3f;
+            r[i] = 0.3f;
+        }
 
         rev.Process(l, r, 0, SampleRate / 2);
         rev.Mix = 0.0f;

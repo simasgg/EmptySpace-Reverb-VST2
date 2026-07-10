@@ -13,7 +13,7 @@ namespace EmptySpace.Dsp.Freeverb;
 /// them alters the tail going forward without a discontinuity in the current output, so they need
 /// no smoothing.
 /// </summary>
-public sealed class ReverbEngine : IReverbEngine
+public sealed class FreeverbEngine : IReverbEngine
 {
     private const int NumCombs = 8;
     private const int NumAllPasses = 4;
@@ -54,7 +54,7 @@ public sealed class ReverbEngine : IReverbEngine
     private float wet1Target, wet2Target, dryGainTarget, wetGainTarget;
     private float smoothCoeff = 0.001f;
 
-    public ReverbEngine()
+    public FreeverbEngine()
     {
         for (var c = 0; c < NumCombs; c++)
         {
@@ -70,7 +70,6 @@ public sealed class ReverbEngine : IReverbEngine
 
         Prepare(44100.0, 512);
     }
-
 
     public float Size
     {
@@ -198,7 +197,6 @@ public sealed class ReverbEngine : IReverbEngine
         wetGain = wetGainTarget;
     }
 
-
     public void Process(float[] left, float[] right, int count) => Process(left, right, 0, count);
 
     public void Process(float[] left, float[] right, int offset, int count)
@@ -250,8 +248,14 @@ public sealed class ReverbEngine : IReverbEngine
 
         for (var c = 0; c < NumCombs; c++)
         {
-            combL[c].Feedback = feedback; combL[c].Damp1 = damp1; combL[c].Damp2 = damp2; combL[c].BassGain = bassGain;
-            combR[c].Feedback = feedback; combR[c].Damp1 = damp1; combR[c].Damp2 = damp2; combR[c].BassGain = bassGain;
+            combL[c].Feedback = feedback;
+            combL[c].Damp1 = damp1;
+            combL[c].Damp2 = damp2;
+            combL[c].BassGain = bassGain;
+            combR[c].Feedback = feedback;
+            combR[c].Damp1 = damp1;
+            combR[c].Damp2 = damp2;
+            combR[c].BassGain = bassGain;
         }
 
         wet1Target = width * 0.5f + 0.5f;

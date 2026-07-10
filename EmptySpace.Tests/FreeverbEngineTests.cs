@@ -2,13 +2,18 @@ using EmptySpace.Dsp.Freeverb;
 
 namespace EmptySpace.Tests;
 
-public class ReverbEngineTests
+/// <summary>
+/// The original single-engine (Freeverb) suite from Phase 2. The two-engine invariants now live in
+/// <see cref="EngineInvariantTests"/>; this file keeps the first-principles guards plus the checks
+/// that only run here (decay consistency across sample rates, width-change smoothing).
+/// </summary>
+public class FreeverbEngineTests
 {
     private const int SampleRate = 44100;
 
-    private static ReverbEngine MakeReverb(float mix = 0.5f, float size = 0.7f, float damping = 0.4f, float width = 1f)
+    private static FreeverbEngine MakeReverb(float mix = 0.5f, float size = 0.7f, float damping = 0.4f, float width = 1f)
     {
-        var r = new ReverbEngine();
+        var r = new FreeverbEngine();
         r.Prepare(SampleRate, 512);
         r.Size = size;
         r.Damping = damping;
@@ -31,7 +36,8 @@ public class ReverbEngineTests
 
     private static double WindowRms(float[] l, float[] r, int start, int end)
     {
-        double sum = 0; var count = 0;
+        var sum = 0.0;
+        var count = 0;
         for (var i = start; i < end && i < l.Length; i++)
         {
             sum += (double)l[i] * l[i] + (double)r[i] * r[i];
@@ -129,12 +135,19 @@ public class ReverbEngineTests
         var rev = MakeReverb();
         var l = new float[512];
         var r = new float[512];
-        for (var i = 0; i < l.Length; i++) { l[i] = 0.01f * i; r[i] = -0.01f * i; }
+        for (var i = 0; i < l.Length; i++)
+        {
+            l[i] = 0.01f * i;
+            r[i] = -0.01f * i;
+        }
 
-        for (var k = 0; k < 50; k++) rev.Process(l, r, l.Length);
+        for (var k = 0; k < 50; k++)
+            rev.Process(l, r, l.Length);
 
         var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var k = 0; k < 1000; k++) rev.Process(l, r, l.Length);
+        for (var k = 0; k < 1000; k++)
+            rev.Process(l, r, l.Length);
+
         var after = GC.GetAllocatedBytesForCurrentThread();
 
         Assert.Equal(0, after - before);
@@ -185,7 +198,6 @@ public class ReverbEngineTests
         }
     }
 
-
     [Fact]
     public void Render_Is_BlockSize_Invariant()
     {
@@ -206,7 +218,7 @@ public class ReverbEngineTests
         var blkL = (float[])refL.Clone();
         var blkR = (float[])refR.Clone();
         var rev = MakeReverb();
-        int[] blocks = { 1, 32, 512, 7, 333, 1024, 17 };
+        int[] blocks = [1, 32, 512, 7, 333, 1024, 17];
         int pos = 0, bi = 0;
         while (pos < n)
         {
@@ -231,9 +243,13 @@ public class ReverbEngineTests
         for (var k = 0; k < rates.Length; k++)
         {
             var sr = rates[k];
-            var rev = new ReverbEngine();
+            var rev = new FreeverbEngine();
             rev.Prepare(sr, 512);
-            rev.Size = 0.7f; rev.Damping = 0.4f; rev.Width = 1f; rev.Mix = 1f; rev.PreDelayMs = 0f;
+            rev.Size = 0.7f;
+            rev.Damping = 0.4f;
+            rev.Width = 1f;
+            rev.Mix = 1f;
+            rev.PreDelayMs = 0f;
             rev.Reset();
 
             var n = sr * 2;

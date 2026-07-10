@@ -21,15 +21,16 @@ var positional = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
     var a = args[i];
-    if (a.Equals("--freeverb", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Freeverb;
-    else if
-        (a.Equals("--plate", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Plate;
-    else if
-        (a.Equals("--bass", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) bass = float.Parse(args[++i], CultureInfo.InvariantCulture);
-    else if
-        (a.Equals("--moddepth", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) modDepth = float.Parse(args[++i], CultureInfo.InvariantCulture);
-    else if
-        (a.Equals("--modrate", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) modRate = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    if (a.Equals("--freeverb", StringComparison.OrdinalIgnoreCase))
+        mode = ReverbMode.Freeverb;
+    else if (a.Equals("--plate", StringComparison.OrdinalIgnoreCase))
+        mode = ReverbMode.Plate;
+    else if (a.Equals("--bass", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        bass = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if (a.Equals("--moddepth", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        modDepth = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if (a.Equals("--modrate", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        modRate = float.Parse(args[++i], CultureInfo.InvariantCulture);
     else
         positional.Add(a);
 }
@@ -65,7 +66,7 @@ else
 
 var sampleRate = input.SampleRate;
 
-IReverbEngine reverb = mode == ReverbMode.Freeverb ? new ReverbEngine() : new PlateReverbEngine();
+IReverbEngine reverb = mode == ReverbMode.Freeverb ? new FreeverbEngine() : new PlateReverbEngine();
 reverb.Prepare(sampleRate, 512);
 reverb.Size = 0.7f;
 reverb.Damping = 0.4f;
@@ -125,7 +126,8 @@ static void Analyze(float[] l, float[] r, int sampleRate)
     for (var start = 0; start < l.Length; start += win)
     {
         var end = Math.Min(start + win, l.Length);
-        double s = 0; var c = 0;
+        var s = 0.0;
+        var c = 0;
         for (var i = start; i < end; i++)
         {
             s += (double)l[i] * l[i] + (double)r[i] * r[i];

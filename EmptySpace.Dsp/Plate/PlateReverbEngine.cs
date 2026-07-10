@@ -12,7 +12,7 @@ namespace EmptySpace.Dsp.Plate;
 /// set the LFO's excursion and speed, and their defaults reproduce the tuning that used to be
 /// hard-wired (0.40 ms @ 1.00 Hz), so default renders are unchanged.
 ///
-/// Same parameter surface as <see cref="ReverbEngine"/> (it implements <see cref="IReverbEngine"/>),
+/// Same parameter surface as <see cref="FreeverbEngine"/> (it implements <see cref="IReverbEngine"/>),
 /// so the plugin can swap between them. Allocation-free in <see cref="Process(float[],float[],int,int)"/>;
 /// every buffer is sized in <see cref="Prepare"/>. Delay tunings are Dattorro's (specified at
 /// 29761 Hz) scaled to the real sample rate.
@@ -84,7 +84,6 @@ public sealed class PlateReverbEngine : IReverbEngine
         Prepare(44100.0, 512);
     }
 
-
     public float Size
     {
         get => size;
@@ -140,11 +139,20 @@ public sealed class PlateReverbEngine : IReverbEngine
         get => preDelayMs;
         set
         {
-            preDelayMs = value < 0f ? 0f : value > MaxPreDelayMs ? MaxPreDelayMs : value; UpdateDerived();
+            preDelayMs = value < 0f ? 0f : value > MaxPreDelayMs ? MaxPreDelayMs : value;
+            UpdateDerived();
         }
     }
 
-    public bool Freeze { get => freeze; set { freeze = value; UpdateDerived(); } }
+    public bool Freeze
+    {
+        get => freeze;
+        set
+        {
+            freeze = value;
+            UpdateDerived();
+        }
+    }
 
     public float ModDepth
     {
@@ -173,17 +181,21 @@ public sealed class PlateReverbEngine : IReverbEngine
         var maxExcursionSamples = DspHelper.MaxModDepthMs * (float)this.sampleRate / 1000f;
         var excursion = (int)(2f * maxExcursionSamples) + 2;
 
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < inputDiffusers.Length; i++)
         {
             var len = Scale(InputDiffusionLen[i]);
             inputDiffusers[i].SetSize(len, len);
             inputDiffusers[i].Gain = InputDiffusionGain[i];
         }
 
-        apf1L.SetSize(Scale(TankApf1L), excursion); apf1L.Gain = DecayDiffusion1;
-        apf1R.SetSize(Scale(TankApf1R), excursion); apf1R.Gain = DecayDiffusion1;
-        apf2L.SetSize(Scale(TankApf2L), Scale(TankApf2L)); apf2L.Gain = DecayDiffusion2;
-        apf2R.SetSize(Scale(TankApf2R), Scale(TankApf2R)); apf2R.Gain = DecayDiffusion2;
+        apf1L.SetSize(Scale(TankApf1L), excursion);
+        apf1R.SetSize(Scale(TankApf1R), excursion);
+        apf1L.Gain = DecayDiffusion1;
+        apf1R.Gain = DecayDiffusion1;
+        apf2L.SetSize(Scale(TankApf2L), Scale(TankApf2L));
+        apf2R.SetSize(Scale(TankApf2R), Scale(TankApf2R));
+        apf2L.Gain = DecayDiffusion2;
+        apf2R.Gain = DecayDiffusion2;
 
         delay1L.SetSize(Scale(TankDelay1L), Scale(TankDelay1L));
         delay2L.SetSize(Scale(TankDelay2L), Scale(TankDelay2L));
@@ -209,14 +221,21 @@ public sealed class PlateReverbEngine : IReverbEngine
     {
         preDelay.Clear();
         bandwidth.Clear();
-        for (var i = 0; i < 4; i++)
+        for (var i = 0; i < inputDiffusers.Length; i++)
             inputDiffusers[i].Clear();
 
-        apf1L.Clear(); apf1R.Clear();
-        apf2L.Clear(); apf2R.Clear();
-        delay1L.Clear(); delay2L.Clear(); delay1R.Clear(); delay2R.Clear();
-        dampL.Clear(); dampR.Clear();
-        bassL.Clear(); bassR.Clear();
+        apf1L.Clear();
+        apf1R.Clear();
+        apf2L.Clear();
+        apf2R.Clear();
+        delay1L.Clear();
+        delay2L.Clear();
+        delay1R.Clear();
+        delay2R.Clear();
+        dampL.Clear();
+        dampR.Clear();
+        bassL.Clear();
+        bassR.Clear();
         excPhase = 0.0;
 
         wet1 = wet1Target;

@@ -28,6 +28,10 @@ internal sealed class EmptySpacePlugin : VstPluginWithServices
 
     protected override void ConfigureServices(IServiceCollection services)
     {
-        services.AddSingleton<PluginParameters>().AddSingletonAll<PluginPrograms>().AddSingletonAll<AudioProcessor>().AddSingletonAll<PluginEditor>();
+        services.AddSingleton<PluginParameters>();
+        services.AddSingleton(provider => provider.GetRequiredService<PluginParameters>().ReverbParameters);
+        services.AddSingletonAll<PluginPrograms>();
+        services.AddSingletonAll<AudioProcessor>();
+        services.AddSingletonAll<PluginEditor>();
     }
 }

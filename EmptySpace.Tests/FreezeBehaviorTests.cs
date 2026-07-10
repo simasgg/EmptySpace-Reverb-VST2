@@ -9,7 +9,8 @@ public class FreezeBehaviorTests(ITestOutputHelper output)
 
     private static double Rms(float[] l, float[] r, int start, int end)
     {
-        double s = 0; var c = 0;
+        var s = 0.0;
+        var c = 0;
         for (var i = start; i < end && i < l.Length; i++)
         {
             s += (double)l[i] * l[i] + (double)r[i] * r[i];
@@ -22,9 +23,13 @@ public class FreezeBehaviorTests(ITestOutputHelper output)
     [Fact]
     public void Freeze_Sustains_Bounded_And_Finite()
     {
-        var rev = new ReverbEngine();
+        var rev = new FreeverbEngine();
         rev.Prepare(SampleRate, 512);
-        rev.Size = 0.6f; rev.Damping = 0.5f; rev.Width = 1f; rev.Mix = 1f; rev.PreDelayMs = 0f;
+        rev.Size = 0.6f;
+        rev.Damping = 0.5f;
+        rev.Width = 1f;
+        rev.Mix = 1f;
+        rev.PreDelayMs = 0f;
         rev.Reset();
 
         const int warm = SampleRate / 2;

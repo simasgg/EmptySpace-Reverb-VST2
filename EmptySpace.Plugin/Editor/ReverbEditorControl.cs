@@ -72,33 +72,31 @@ internal sealed class ReverbEditorControl : UserControl
         syncTimer.Tick += OnSyncTick;
     }
 
-    public void InitializeParameters(PluginParameters parameters)
+    public void InitializeParameters(ReverbParameters parameters)
     {
         if (initialized)
             return;
 
         initialized = true;
 
-        var p = parameters.ReverbParameters;
+        widgets.Add(new VerticalSliderWidget("Mix", parameters.MixManager, 0f, 1f, 0.30f, SliderCell(SliderCol0), FormatPercent));
+        widgets.Add(new VerticalSliderWidget("Decay", parameters.SizeManager, 0f, 1f, 0.50f, SliderCell(SliderCol1), FormatPercent));
+        widgets.Add(new VerticalSliderWidget("Pre-Delay", parameters.PreDelayManager, 0f, 200f, 10f, SliderCell(SliderCol2), FormatMs));
 
-        widgets.Add(new VerticalSliderWidget("Mix", p.MixManager, 0f, 1f, 0.30f, SliderCell(SliderCol0), FormatPercent));
-        widgets.Add(new VerticalSliderWidget("Decay", p.SizeManager, 0f, 1f, 0.50f, SliderCell(SliderCol1), FormatPercent));
-        widgets.Add(new VerticalSliderWidget("Pre-Delay", p.PreDelayManager, 0f, 200f, 10f, SliderCell(SliderCol2), FormatMs));
-
-        widgets.Add(new KnobWidget("Width", p.WidthManager, 0f, 1f, 1.00f, Cell(MidCol, Row1Y), KnobRadius, FormatPercent));
-        widgets.Add(new ToggleWidget("Freeze", p.FreezeManager, new RectangleF(MidCol, Row2Y + 22f, CellWidth, 60f)));
+        widgets.Add(new KnobWidget("Width", parameters.WidthManager, 0f, 1f, 1.00f, Cell(MidCol, Row1Y), KnobRadius, FormatPercent));
+        widgets.Add(new ToggleWidget("Freeze", parameters.FreezeManager, new RectangleF(MidCol, Row2Y + 22f, CellWidth, 60f)));
 
         const float groupKnobTop = Row1Y + GroupTitleHeight;
-        widgets.Add(new KnobWidget("High", p.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatPercent));
-        widgets.Add(new KnobWidget("Bass", p.BassManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatBass));
+        widgets.Add(new KnobWidget("High", parameters.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatPercent));
+        widgets.Add(new KnobWidget("Bass", parameters.BassManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatBass));
 
-        modDepthKnob = new KnobWidget("Depth", p.ModDepthManager, 0f, 1f, 0.20f, new RectangleF(ModBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModDepth);
-        modRateKnob = new KnobWidget("Rate", p.ModRateManager, 0f, 1f, 0.50f, new RectangleF(ModBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModRate);
+        modDepthKnob = new KnobWidget("Depth", parameters.ModDepthManager, 0f, 1f, 0.20f, new RectangleF(ModBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModDepth);
+        modRateKnob = new KnobWidget("Rate", parameters.ModRateManager, 0f, 1f, 0.50f, new RectangleF(ModBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModRate);
         widgets.Add(modDepthKnob);
         widgets.Add(modRateKnob);
 
-        modeManager = p.ModeManager;
-        widgets.Add(new ModeWidget("Mode", p.ModeManager, new RectangleF(ModBoxRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
+        modeManager = parameters.ModeManager;
+        widgets.Add(new ModeWidget("Mode", parameters.ModeManager, new RectangleF(ModBoxRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
 
         syncTimer.Start();
         Invalidate();

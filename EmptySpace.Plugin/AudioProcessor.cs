@@ -18,15 +18,15 @@ namespace EmptySpace.Plugin;
 /// host is click-free and both keep a live tail. (This trades a little CPU for an instant, seamless
 /// switch.)
 /// </summary>
-internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAudioProcessor(AudioInputCount, AudioOutputCount, (int)(TailSeconds * 44100), noSoundInStop: false), IVstPluginBypass
+internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAudioProcessor(AudioInputCount, AudioOutputCount, (int)(TailSeconds * 44100), noSoundInStop: false), IVstPluginBypass
 {
     private const int AudioInputCount = 2;
     private const int AudioOutputCount = 2;
     private const double TailSeconds = 4.0;
     private const float ModeSmoothTimeSeconds = 0.04f;
 
-    private readonly PluginParameters parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
-    private readonly ReverbEngine freeverb = new();
+    private readonly ReverbParameters parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
+    private readonly FreeverbEngine freeverb = new();
     private readonly PlateReverbEngine plate = new();
 
     private float[] fvL = new float[512], fvR = new float[512];
@@ -86,8 +86,10 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
         for (var i = 0; i < count; i++)
         {
             float xl = inL[i], xr = inR[i];
-            fvL[i] = xl; fvR[i] = xr;
-            plL[i] = xl; plR[i] = xr;
+            fvL[i] = xl;
+            fvR[i] = xr;
+            plL[i] = xl;
+            plR[i] = xr;
         }
 
         ApplyParameters();
@@ -104,16 +106,15 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
 
     private void ApplyParameters()
     {
-        var p = parameters.ReverbParameters;
-        var mix = p.MixManager.CurrentValue;
-        var size = p.SizeManager.CurrentValue;
-        var damping = p.DampingManager.CurrentValue;
-        var bass = p.BassManager.CurrentValue;
-        var width = p.WidthManager.CurrentValue;
-        var preDelay = p.PreDelayManager.CurrentValue;
-        var freeze = p.FreezeManager.CurrentValue >= 0.5f;
-        var modDepth = p.ModDepthManager.CurrentValue;
-        var modRate = p.ModRateManager.CurrentValue;
+        var mix = parameters.MixManager.CurrentValue;
+        var size = parameters.SizeManager.CurrentValue;
+        var damping = parameters.DampingManager.CurrentValue;
+        var bass = parameters.BassManager.CurrentValue;
+        var width = parameters.WidthManager.CurrentValue;
+        var preDelay = parameters.PreDelayManager.CurrentValue;
+        var freeze = parameters.FreezeManager.CurrentValue >= 0.5f;
+        var modDepth = parameters.ModDepthManager.CurrentValue;
+        var modRate = parameters.ModRateManager.CurrentValue;
 
         if (mix != lastMix)
         {
@@ -179,7 +180,7 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
         }
 
         // Mode: 0 = Plate -> crossfade to 1, 1 = Freeverb -> crossfade to 0
-        modeMixTarget = p.ModeManager.CurrentValue < 0.5f ? 1f : 0f;
+        modeMixTarget = parameters.ModeManager.CurrentValue < 0.5f ? 1f : 0f;
     }
 
     private void EnsureCapacity(int count)

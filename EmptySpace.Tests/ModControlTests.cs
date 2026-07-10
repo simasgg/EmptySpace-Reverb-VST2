@@ -167,9 +167,9 @@ public class ModControlTests
         }
     }
 
-    private static ReverbEngine MakeFreeverb(float modDepth, float modRate)
+    private static FreeverbEngine MakeFreeverb(float modDepth, float modRate)
     {
-        var r = new ReverbEngine();
+        var r = new FreeverbEngine();
         r.Prepare(SampleRate, 512);
         r.Size = 0.7f;
         r.Damping = 0.4f;

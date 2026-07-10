@@ -1,4 +1,4 @@
-namespace EmptySpace.Dsp.Freeverb;
+namespace EmptySpace.Dsp.Shared;
 
 /// <summary>
 /// The common surface every reverb algorithm exposes, so the plugin can swap engines (Freeverb ↔
