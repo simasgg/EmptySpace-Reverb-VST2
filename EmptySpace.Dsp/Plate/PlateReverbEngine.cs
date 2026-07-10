@@ -8,7 +8,9 @@ namespace EmptySpace.Dsp.Plate;
 /// bandwidth-limited input runs through four series diffusers into a figure-8 "tank" — two cross-fed
 /// halves, each a modulated all-pass → delay → HF-damping low-pass → all-pass → delay. Stereo L/R
 /// are read from a fixed set of taps inside the tank. The modulated tank all-passes give the tail
-/// its slow movement (the lush, Valhalla-like character).
+/// its slow movement (the lush, Valhalla-like character); <see cref="ModDepth"/>/<see cref="ModRate"/>
+/// set the LFO's excursion and speed, and their defaults reproduce the tuning that used to be
+/// hard-wired (0.40 ms @ 1.00 Hz), so default renders are unchanged.
 ///
 /// Same parameter surface as <see cref="ReverbEngine"/> (it implements <see cref="IReverbEngine"/>),
 /// so the plugin can swap between them. Allocation-free in <see cref="Process(float[],float[],int,int)"/>;
@@ -41,8 +43,6 @@ public sealed class PlateReverbEngine : IReverbEngine
     private const float BassStrength = 2f;
     private const float InputScale = 1.0f;
     private const float WetTrim = 0.6f;
-    private const float ExcursionDepthMs = 0.40f;
-    private const float ExcursionRateHz = 1.0f;
     private const float MaxPreDelayMs = 250f;
     private const float SmoothTimeSeconds = 0.02f;
 
@@ -63,9 +63,11 @@ public sealed class PlateReverbEngine : IReverbEngine
     private bool prepared;
     private double excPhase;
     private double excInc;
-    private float excDepthSamples;
+    private float excDepth;
+    private float excDepthTarget;
 
     private float size = 0.5f, damping = 0.5f, bass = 0.5f, width = 1f, mix = 0.3f, preDelayMs;
+    private float modDepth = 0.2f, modRate = 0.5f;
     private bool freeze;
 
     private float decay, inputGain;
@@ -144,13 +146,32 @@ public sealed class PlateReverbEngine : IReverbEngine
 
     public bool Freeze { get => freeze; set { freeze = value; UpdateDerived(); } }
 
+    public float ModDepth
+    {
+        get => modDepth;
+        set
+        {
+            modDepth = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
+    public float ModRate
+    {
+        get => modRate;
+        set
+        {
+            modRate = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
     public void Prepare(double sampleRate, int maxBlockSize)
     {
         this.sampleRate = sampleRate <= 0 ? 44100.0 : sampleRate;
 
-        excDepthSamples = ExcursionDepthMs * (float)this.sampleRate / 1000f;
-        excInc = ExcursionRateHz / this.sampleRate;
-        var excursion = (int)(2f * excDepthSamples) + 2;
+        var maxExcursionSamples = DspHelper.MaxModDepthMs * (float)this.sampleRate / 1000f;
+        var excursion = (int)(2f * maxExcursionSamples) + 2;
 
         for (var i = 0; i < 4; i++)
         {
@@ -202,6 +223,7 @@ public sealed class PlateReverbEngine : IReverbEngine
         wet2 = wet2Target;
         dryGain = dryGainTarget;
         wetGain = wetGainTarget;
+        excDepth = excDepthTarget;
     }
 
     public void Process(float[] left, float[] right, int count) => Process(left, right, 0, count);
@@ -218,6 +240,7 @@ public sealed class PlateReverbEngine : IReverbEngine
             wetGain += (wetGainTarget - wetGain) * smoothCoeff;
             wet1 += (wet1Target - wet1) * smoothCoeff;
             wet2 += (wet2Target - wet2) * smoothCoeff;
+            excDepth += (excDepthTarget - excDepth) * smoothCoeff;
 
             var inL = left[i];
             var inR = right[i];
@@ -225,8 +248,8 @@ public sealed class PlateReverbEngine : IReverbEngine
             var pre = bandwidth.Process(preDelay.Process((inL + inR) * inputGain));
             var split = inputDiffusers[3].Process(inputDiffusers[2].Process(inputDiffusers[1].Process(inputDiffusers[0].Process(pre))));
 
-            var excL = excDepthSamples * (1f + (float)Math.Cos(excPhase * 6.2800));
-            var excR = excDepthSamples * (1f + (float)Math.Sin(excPhase * 6.2847));
+            var excL = excDepth * (1f + (float)Math.Cos(excPhase * 6.2800));
+            var excR = excDepth * (1f + (float)Math.Sin(excPhase * 6.2847));
             excPhase += excInc;
 
             var aL = apf1L.Process(split + decay * delay2R.Tap(delay2R.Length), excL);
@@ -265,6 +288,9 @@ public sealed class PlateReverbEngine : IReverbEngine
         var bassGain = freeze ? 1f : MathF.Pow(decay, BassStrength * (1f / DspHelper.BassMultiplier(bass) - 1f));
         bassL.Gain = bassGain;
         bassR.Gain = bassGain;
+
+        excDepthTarget = DspHelper.ModDepthMs(modDepth) * (float)sampleRate / 1000f;
+        excInc = DspHelper.ModRateHz(modRate) / sampleRate;
 
         wet1Target = width * 0.5f + 0.5f;
         wet2Target = (1f - width) * 0.5f;

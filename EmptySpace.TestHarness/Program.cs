@@ -13,8 +13,10 @@ using EmptySpace.TestHarness;
 //        <in> <out> -> process <in>, write <out>
 //        --freeverb / --plate -> pick the engine (default: plate). Flag is stripped from the paths.
 //        --bass <0..1> -> low-frequency decay (0.5 = neutral; <0.5 tighter, >0.5 bigger). Optional.
+//        --moddepth <0..1> / --modrate <0..1> -> plate tank-LFO excursion/speed (defaults 0.2 -> 0.40 ms,
+//          0.5 -> 1.00 Hz, i.e. the legacy hard-wired tuning; inert on Freeverb). Optional.
 var mode = ReverbMode.Plate;
-float? bass = null;
+float? bass = null, modDepth = null, modRate = null;
 var positional = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -24,6 +26,10 @@ for (var i = 0; i < args.Length; i++)
         (a.Equals("--plate", StringComparison.OrdinalIgnoreCase)) mode = ReverbMode.Plate;
     else if
         (a.Equals("--bass", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) bass = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if
+        (a.Equals("--moddepth", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) modDepth = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if
+        (a.Equals("--modrate", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) modRate = float.Parse(args[++i], CultureInfo.InvariantCulture);
     else
         positional.Add(a);
 }
@@ -68,9 +74,13 @@ reverb.Mix = 0.35f;
 reverb.PreDelayMs = 20f;
 if (bass is { } b)
     reverb.Bass = b;
+if (modDepth is { } md)
+    reverb.ModDepth = md;
+if (modRate is { } mr)
+    reverb.ModRate = mr;
 
 Console.WriteLine($"Engine: {mode}");
-Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Bass={reverb.Bass} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms");
+Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Bass={reverb.Bass} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms ModDepth={reverb.ModDepth} ModRate={reverb.ModRate}");
 
 var tail = sampleRate * 3;
 var total = input.Length + tail;

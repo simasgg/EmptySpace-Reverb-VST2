@@ -2,9 +2,11 @@ namespace EmptySpace.Dsp.Freeverb;
 
 /// <summary>
 /// The common surface every reverb algorithm exposes, so the plugin can swap engines (Freeverb ↔
-/// plate) behind one API. The seven sound parameters mean the same thing for every engine; only the
-/// character of the tail differs. <see cref="Process(float[],float[],int,int)"/> is the audio-thread
-/// hot path and must be allocation-free — size all buffers in <see cref="Prepare"/>.
+/// plate) behind one API. The nine sound parameters mean the same thing for every engine; only the
+/// character of the tail differs. Exception: <see cref="ModDepth"/>/<see cref="ModRate"/> drive the
+/// plate's tank LFO — Freeverb has no modulation path, so it accepts and stores them without effect.
+/// <see cref="Process(float[],float[],int,int)"/> is the audio-thread hot path and must be
+/// allocation-free — size all buffers in <see cref="Prepare"/>.
 /// </summary>
 public interface IReverbEngine
 {
@@ -15,6 +17,8 @@ public interface IReverbEngine
     float Mix { get; set; }
     float PreDelayMs { get; set; }
     bool Freeze { get; set; }
+    float ModDepth { get; set; }
+    float ModRate { get; set; }
 
     void Prepare(double sampleRate, int maxBlockSize);
     void Reset();

@@ -26,6 +26,8 @@ internal sealed class ReverbParameters
         // Engine selector: 0 = Dattorro Plate (default), 1 = Freeverb. Added last so existing indices are stable.
         ModeManager = AddSwitch(infos, category, "Mode", "Plate/FV", "mode");
         BassManager = AddNormalized(infos, category, "Bass", "BassMul", "bass", 0.50f);
+        ModDepthManager = AddNormalized(infos, category, "ModDepth", "Depth", "mdep", 0.20f);
+        ModRateManager = AddNormalized(infos, category, "ModRate", "Rate", "mrat", 0.50f);
     }
 
     public VstParameterManager MixManager { get; }
@@ -36,6 +38,8 @@ internal sealed class ReverbParameters
     public VstParameterManager FreezeManager { get; }
     public VstParameterManager ModeManager { get; }
     public VstParameterManager BassManager { get; }
+    public VstParameterManager ModDepthManager { get; }
+    public VstParameterManager ModRateManager { get; }
 
     private static VstParameterManager AddNormalized(VstParameterInfoCollection infos, VstParameterCategory category, string name, string label, string shortLabel, float defaultValue)
     {

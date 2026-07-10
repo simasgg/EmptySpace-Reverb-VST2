@@ -1,18 +1,20 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
 using EmptySpace.Plugin.Parameters;
+using Jacobi.Vst.Plugin.Framework;
 
 namespace EmptySpace.Plugin.Editor;
 
 /// <summary>
-/// The plugin's custom editor surface: a dark panel of owner-drawn knobs (Mix, Size, Damping, Width,
-/// Pre-Delay) plus a Freeze latch, bound to the plugin's parameters. A timer polls the parameters so
-/// host automation is reflected live; user gestures write straight back to the host. This runs on the
-/// UI thread only — it never touches the audio path, so there are no real-time constraints here.
+/// The plugin's custom editor surface: a MIX / DECAY / PRE-DELAY slider cluster, owner-drawn knobs
+/// (Width plus the DAMPING and MOD groups) and a Freeze latch, bound to the plugin's parameters. A
+/// timer polls the parameters so host automation is reflected live; user gestures write straight back
+/// to the host. This runs on the UI thread only — it never touches the audio path, so there are no
+/// real-time constraints here.
 /// </summary>
 internal sealed class ReverbEditorControl : UserControl
 {
-    public const int EditorWidth = 500;
+    public const int EditorWidth = 700;
     public const int EditorHeight = 300;
     private const float SideMargin = 18f;
     private const float DividerY = 50f;
@@ -21,31 +23,43 @@ internal sealed class ReverbEditorControl : UserControl
     private const float CellWidth = 106f;
     private const float CellHeight = 104f;
     private const float KnobRadius = 30f;
+    private const float SliderWidth = 72f;
+    private const float SliderGap = 2f;
+    private const float SliderBottom = 270f;
+    private const float SliderCol0 = SideMargin;
+    private const float SliderCol1 = SliderCol0 + SliderWidth + SliderGap;
+    private const float SliderCol2 = SliderCol1 + SliderWidth + SliderGap;
 
-    // Mix vertical slider: far-left column, full height.
-    private const float MixSliderWidth = 80f;
-    private const float MixSliderBottom = 270f;
+    // Middle column between the slider cluster and the group boxes: Width (top) / Freeze (bottom).
+    private const float MidCol = 278f;
 
-    // Middle 2x2 of knobs/toggle, evenly spaced between the Mix slider and the DAMPING box.
-    private const float MidCol0 = 114f;   // Size (top) / Pre-Delay (bottom)
-    private const float MidCol1 = 236f;   // Width (top) / Freeze (bottom)
-
-    // DAMPING group box: right column, same top/bottom as the Mix slider so the two framing elements
-    // match height. Holds HIGH (the existing Damping param) + BASS (new), stacked under the title.
-    private const float DampingBoxWidth = 124f;
-    private const float DampingBoxRight = EditorWidth - SideMargin;
-    private const float DampingBoxLeft = DampingBoxRight - DampingBoxWidth;
-    private const float DampingTitleHeight = 22f;
-    private const float DampingKnobRadius = 26f;
-    private const float DampingKnobCellHeight = (MixSliderBottom - Row1Y - DampingTitleHeight) / 2f;
+    // DAMPING + MOD group boxes: right of the middle column, same top/bottom as the sliders so the
+    // framing elements match height. Each stacks two knobs under an accent title — DAMPING holds
+    // HIGH + BASS, MOD holds DEPTH + RATE (the plate tank-LFO; dimmed while Freeverb is active).
+    private const float GroupBoxWidth = 124f;
+    private const float GroupBoxGap = 12f;
+    private const float GroupTitleHeight = 22f;
+    private const float GroupKnobRadius = 26f;
+    private const float GroupKnobCellHeight = (SliderBottom - Row1Y - GroupTitleHeight) / 2f;
+    private const float ModBoxRight = EditorWidth - SideMargin;
+    private const float ModBoxLeft = ModBoxRight - GroupBoxWidth;
+    private const float DampingBoxRight = ModBoxLeft - GroupBoxGap;
+    private const float DampingBoxLeft = DampingBoxRight - GroupBoxWidth;
 
     private readonly EditorTheme theme = new();
     private readonly List<Widget> widgets = [];
     private readonly System.Windows.Forms.Timer syncTimer;
 
+    private VstParameterManager? modeManager;
+    private KnobWidget? modDepthKnob;
+    private KnobWidget? modRateKnob;
     private Widget? active;
     private float dragStartY;
     private bool initialized;
+
+    private bool FreeverbActive => modeManager?.CurrentValue >= 0.5f;
+
+    private bool IsInteractive(Widget widget) => !FreeverbActive || (widget != modDepthKnob && widget != modRateKnob);
 
     public ReverbEditorControl()
     {
@@ -67,18 +81,24 @@ internal sealed class ReverbEditorControl : UserControl
 
         var p = parameters.ReverbParameters;
 
-        widgets.Add(new VerticalSliderWidget("Mix", p.MixManager, 0f, 1f, 0.30f, new RectangleF(SideMargin, Row1Y, MixSliderWidth, MixSliderBottom - Row1Y), FormatPercent));
+        widgets.Add(new VerticalSliderWidget("Mix", p.MixManager, 0f, 1f, 0.30f, SliderCell(SliderCol0), FormatPercent));
+        widgets.Add(new VerticalSliderWidget("Decay", p.SizeManager, 0f, 1f, 0.50f, SliderCell(SliderCol1), FormatPercent));
+        widgets.Add(new VerticalSliderWidget("Pre-Delay", p.PreDelayManager, 0f, 200f, 10f, SliderCell(SliderCol2), FormatMs));
 
-        widgets.Add(new KnobWidget("Size", p.SizeManager, 0f, 1f, 0.50f, Cell(MidCol0, Row1Y), KnobRadius, FormatPercent));
-        widgets.Add(new KnobWidget("Width", p.WidthManager, 0f, 1f, 1.00f, Cell(MidCol1, Row1Y), KnobRadius, FormatPercent));
-        widgets.Add(new KnobWidget("Pre-Delay", p.PreDelayManager, 0f, 200f, 10f, Cell(MidCol0, Row2Y), KnobRadius, FormatMs));
-        widgets.Add(new ToggleWidget("Freeze", p.FreezeManager, new RectangleF(MidCol1, Row2Y + 22f, CellWidth, 60f)));
+        widgets.Add(new KnobWidget("Width", p.WidthManager, 0f, 1f, 1.00f, Cell(MidCol, Row1Y), KnobRadius, FormatPercent));
+        widgets.Add(new ToggleWidget("Freeze", p.FreezeManager, new RectangleF(MidCol, Row2Y + 22f, CellWidth, 60f)));
 
-        const float dampingKnobTop = Row1Y + DampingTitleHeight;
-        widgets.Add(new KnobWidget("High", p.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, dampingKnobTop, DampingBoxWidth, DampingKnobCellHeight), DampingKnobRadius, FormatPercent));
-        widgets.Add(new KnobWidget("Bass", p.BassManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, dampingKnobTop + DampingKnobCellHeight, DampingBoxWidth, DampingKnobCellHeight), DampingKnobRadius, FormatBass));
+        const float groupKnobTop = Row1Y + GroupTitleHeight;
+        widgets.Add(new KnobWidget("High", p.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatPercent));
+        widgets.Add(new KnobWidget("Bass", p.BassManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatBass));
 
-        widgets.Add(new ModeWidget("Mode", p.ModeManager, new RectangleF(DampingBoxRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
+        modDepthKnob = new KnobWidget("Depth", p.ModDepthManager, 0f, 1f, 0.20f, new RectangleF(ModBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModDepth);
+        modRateKnob = new KnobWidget("Rate", p.ModRateManager, 0f, 1f, 0.50f, new RectangleF(ModBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModRate);
+        widgets.Add(modDepthKnob);
+        widgets.Add(modRateKnob);
+
+        modeManager = p.ModeManager;
+        widgets.Add(new ModeWidget("Mode", p.ModeManager, new RectangleF(ModBoxRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
 
         syncTimer.Start();
         Invalidate();
@@ -101,15 +121,19 @@ internal sealed class ReverbEditorControl : UserControl
         using (var divider = new Pen(theme.Divider, 1f))
             g.DrawLine(divider, SideMargin, DividerY, EditorWidth - SideMargin, DividerY);
 
-        DrawDampingGroup(g);
+        DrawGroupBox(g, "DAMPING", DampingBoxLeft);
+        DrawGroupBox(g, "MOD", ModBoxLeft);
 
         foreach (var widget in widgets)
             widget.Paint(g, theme);
+
+        if (FreeverbActive)
+            DimModGroup(g);
     }
 
-    private void DrawDampingGroup(Graphics g)
+    private void DrawGroupBox(Graphics g, string title, float left)
     {
-        var box = new RectangleF(DampingBoxLeft, Row1Y, DampingBoxWidth, MixSliderBottom - Row1Y);
+        var box = GroupBox(left);
         using (var path = EditorDraw.RoundedRectangle(box, 10f))
         {
             using (var fill = new SolidBrush(Color.FromArgb(38, 0, 0, 0)))
@@ -119,9 +143,17 @@ internal sealed class ReverbEditorControl : UserControl
             g.DrawPath(border, path);
         }
 
-        using var accent = new SolidBrush(theme.Accent);
-        EditorDraw.DrawCentered(g, "DAMPING", theme.LabelFont, accent, new RectangleF(box.Left, box.Top + 6f, box.Width, 16f));
+        EditorDraw.DrawCentered(g, title, theme.LabelFont, theme.AccentBrush, new RectangleF(box.Left, box.Top + 6f, box.Width, 16f));
     }
+
+    private void DimModGroup(Graphics g)
+    {
+        using var path = EditorDraw.RoundedRectangle(GroupBox(ModBoxLeft), 10f);
+        using var scrim = new SolidBrush(Color.FromArgb(150, theme.BackgroundBottom));
+        g.FillPath(scrim, path);
+    }
+
+    private static RectangleF GroupBox(float left) => new(left, Row1Y, GroupBoxWidth, SliderBottom - Row1Y);
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -143,6 +175,12 @@ internal sealed class ReverbEditorControl : UserControl
         base.OnMouseMove(e);
         if (active == null || e.Button != MouseButtons.Left)
             return;
+
+        if (!IsInteractive(active))
+        {
+            active = null;
+            return;
+        }
 
         active.OnDrag(e.Y - dragStartY, (ModifierKeys & Keys.Shift) == Keys.Shift);
         Invalidate();
@@ -191,7 +229,7 @@ internal sealed class ReverbEditorControl : UserControl
     {
         PointF p = point;
         for (var i = 0; i < widgets.Count; i++)
-            if (widgets[i].HitTest(p))
+            if (IsInteractive(widgets[i]) && widgets[i].HitTest(p))
                 return widgets[i];
 
         return null;
@@ -199,11 +237,17 @@ internal sealed class ReverbEditorControl : UserControl
 
     private static RectangleF Cell(float x, float y) => new(x, y, CellWidth, CellHeight);
 
+    private static RectangleF SliderCell(float x) => new(x, Row1Y, SliderWidth, SliderBottom - Row1Y);
+
     private static string FormatPercent(float raw) => $"{(int)MathF.Round(raw * 100f)}%";
 
     private static string FormatMs(float raw) => $"{(int)MathF.Round(raw)} ms";
 
     private static string FormatBass(float raw) => $"{MathF.Pow(4f, 2f * raw - 1f):0.00}x";
+
+    private static string FormatModDepth(float raw) => $"{raw * 2f:0.00} ms";
+
+    private static string FormatModRate(float raw) => $"{MathF.Pow(10f, 2f * raw - 1f):0.00} Hz";
 
     protected override void Dispose(bool disposing)
     {

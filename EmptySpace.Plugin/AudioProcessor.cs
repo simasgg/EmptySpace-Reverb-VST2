@@ -38,6 +38,7 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
     private float modeSmoothCoeff = 0.001f;
 
     private float lastMix = -1f, lastSize = -1f, lastDamping = -1f, lastBass = -1f, lastWidth = -1f, lastPreDelay = -1f;
+    private float lastModDepth = -1f, lastModRate = -1f;
     private bool lastFreeze;
 
     public bool Bypass { get; set; }
@@ -111,6 +112,8 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
         var width = p.WidthManager.CurrentValue;
         var preDelay = p.PreDelayManager.CurrentValue;
         var freeze = p.FreezeManager.CurrentValue >= 0.5f;
+        var modDepth = p.ModDepthManager.CurrentValue;
+        var modRate = p.ModRateManager.CurrentValue;
 
         if (mix != lastMix)
         {
@@ -159,6 +162,20 @@ internal sealed class AudioProcessor(PluginParameters parameters) : VstPluginAud
             freeverb.Freeze = freeze;
             plate.Freeze = freeze;
             lastFreeze = freeze;
+        }
+
+        if (modDepth != lastModDepth)
+        {
+            freeverb.ModDepth = modDepth;
+            plate.ModDepth = modDepth;
+            lastModDepth = modDepth;
+        }
+
+        if (modRate != lastModRate)
+        {
+            freeverb.ModRate = modRate;
+            plate.ModRate = modRate;
+            lastModRate = modRate;
         }
 
         // Mode: 0 = Plate -> crossfade to 1, 1 = Freeverb -> crossfade to 0

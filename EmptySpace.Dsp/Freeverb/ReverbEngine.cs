@@ -142,6 +142,10 @@ public sealed class ReverbEngine : IReverbEngine
         }
     }
 
+    public float ModDepth { get; set; } = 0.2f;
+
+    public float ModRate { get; set; } = 0.5f;
+
     public void Prepare(double sampleRate, int maxBlockSize)
     {
         this.sampleRate = sampleRate <= 0 ? 44100.0 : sampleRate;
