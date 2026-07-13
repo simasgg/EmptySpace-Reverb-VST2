@@ -28,6 +28,9 @@ internal sealed class ReverbParameters
         BassManager = AddNormalized(infos, category, "Bass", "BassMul", "bass", 0.50f);
         ModDepthManager = AddNormalized(infos, category, "ModDepth", "Depth", "mdep", 0.20f);
         ModRateManager = AddNormalized(infos, category, "ModRate", "Rate", "mrat", 0.50f);
+        HighCutManager = AddNormalized(infos, category, "HighCut", "HiCut", "hcut", 1.00f);
+        LowCutManager = AddNormalized(infos, category, "LowCut", "LoCut", "lcut", 0.00f);
+        DiffusionManager = AddNormalized(infos, category, "Diffuse", "Amount", "diff", 0.75f);
     }
 
     public VstParameterManager MixManager { get; }
@@ -40,6 +43,9 @@ internal sealed class ReverbParameters
     public VstParameterManager BassManager { get; }
     public VstParameterManager ModDepthManager { get; }
     public VstParameterManager ModRateManager { get; }
+    public VstParameterManager HighCutManager { get; }
+    public VstParameterManager LowCutManager { get; }
+    public VstParameterManager DiffusionManager { get; }
 
     private static VstParameterManager AddNormalized(VstParameterInfoCollection infos, VstParameterCategory category, string name, string label, string shortLabel, float defaultValue)
     {

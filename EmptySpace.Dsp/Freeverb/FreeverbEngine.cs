@@ -26,6 +26,8 @@ public sealed class FreeverbEngine : IReverbEngine
     private const float ScaleRoom = 0.28f;
     private const float OffsetRoom = 0.7f;   // Size 0..1 -> comb feedback 0.70..0.98
     private const float ScaleDamp = 0.4f;
+    private const float AllpassFeedback = 0.5f;
+    private const float MaxAllpassFeedback = 0.6f;
     private const float BassCrossoverHz = 500f;   // low/mid split for the Bass control
     private const float MaxPreDelayMs = 250f;
     private const float SmoothTimeSeconds = 0.02f;   // parameter glide time constant (~20 ms)
@@ -36,6 +38,8 @@ public sealed class FreeverbEngine : IReverbEngine
     private readonly AllpassFilter[] apR = new AllpassFilter[NumAllPasses];
 
     private readonly PreDelayLine preDelay = new();
+    private readonly OnePoleLowpass eqLpL = new(), eqLpR = new();
+    private readonly OnePoleHighpass eqHpL = new(), eqHpR = new();
 
     private double sampleRate = 44100.0;
     private bool prepared;
@@ -46,12 +50,16 @@ public sealed class FreeverbEngine : IReverbEngine
     private float width = 1f;
     private float mix = 0.3f;
     private float preDelayMs;
+    private float highCut = 1f;
+    private float lowCut;
+    private float diffusion = DspHelper.LegacyDiffusion;
     private bool freeze;
 
     private float feedback, damp1, damp2, inputGain;
 
     private float wet1, wet2, dryGain, wetGain;
     private float wet1Target, wet2Target, dryGainTarget, wetGainTarget;
+    private float diffScale = 1f, diffScaleTarget = 1f;
     private float smoothCoeff = 0.001f;
 
     public FreeverbEngine()
@@ -145,6 +153,36 @@ public sealed class FreeverbEngine : IReverbEngine
 
     public float ModRate { get; set; } = 0.5f;
 
+    public float HighCut
+    {
+        get => highCut;
+        set
+        {
+            highCut = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
+    public float LowCut
+    {
+        get => lowCut;
+        set
+        {
+            lowCut = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
+    public float Diffusion
+    {
+        get => diffusion;
+        set
+        {
+            diffusion = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
     public void Prepare(double sampleRate, int maxBlockSize)
     {
         this.sampleRate = sampleRate <= 0 ? 44100.0 : sampleRate;
@@ -163,8 +201,6 @@ public sealed class FreeverbEngine : IReverbEngine
             var sizeL = ScaleTuning(AllPassTuning[a], this.sampleRate);
             apL[a].SetSize(sizeL);
             apR[a].SetSize(sizeL + StereoSpread);
-            apL[a].Feedback = 0.5f;
-            apR[a].Feedback = 0.5f;
         }
 
         preDelay.SetSampleRate(this.sampleRate, MaxPreDelayMs, SmoothTimeSeconds);
@@ -190,11 +226,16 @@ public sealed class FreeverbEngine : IReverbEngine
             apR[a].Clear();
         }
         preDelay.Clear();
+        eqLpL.Clear();
+        eqLpR.Clear();
+        eqHpL.Clear();
+        eqHpR.Clear();
 
         wet1 = wet1Target;
         wet2 = wet2Target;
         dryGain = dryGainTarget;
         wetGain = wetGainTarget;
+        diffScale = diffScaleTarget;
     }
 
     public void Process(float[] left, float[] right, int count) => Process(left, right, 0, count);
@@ -210,6 +251,11 @@ public sealed class FreeverbEngine : IReverbEngine
             wetGain += (wetGainTarget - wetGain) * smoothCoeff;
             wet1 += (wet1Target - wet1) * smoothCoeff;
             wet2 += (wet2Target - wet2) * smoothCoeff;
+            diffScale += (diffScaleTarget - diffScale) * smoothCoeff;
+
+            var apFb = AllpassFeedback * diffScale;
+            if (apFb > MaxAllpassFeedback)
+                apFb = MaxAllpassFeedback;
 
             var inL = left[i];
             var inR = right[i];
@@ -226,12 +272,14 @@ public sealed class FreeverbEngine : IReverbEngine
 
             for (var a = 0; a < NumAllPasses; a++)
             {
+                apL[a].Feedback = apFb;
+                apR[a].Feedback = apFb;
                 outL = apL[a].Process(outL);
                 outR = apR[a].Process(outR);
             }
 
-            var wetL = outL * wet1 + outR * wet2;
-            var wetR = outR * wet1 + outL * wet2;
+            var wetL = eqHpL.Process(eqLpL.Process(outL * wet1 + outR * wet2));
+            var wetR = eqHpR.Process(eqLpR.Process(outR * wet1 + outL * wet2));
             left[i] = wetL * wetGain + inL * dryGain;
             right[i] = wetR * wetGain + inR * dryGain;
         }
@@ -257,6 +305,16 @@ public sealed class FreeverbEngine : IReverbEngine
             combR[c].Damp2 = damp2;
             combR[c].BassGain = bassGain;
         }
+
+        var highCutCoeff = highCut >= 1f ? 1f : 1f - MathF.Exp(-2f * MathF.PI * DspHelper.HighCutHz(highCut) / (float)sampleRate);
+        eqLpL.Coeff = highCutCoeff;
+        eqLpR.Coeff = highCutCoeff;
+
+        var lowCutCoeff = lowCut <= 0f ? 0f : 1f - MathF.Exp(-2f * MathF.PI * DspHelper.LowCutHz(lowCut) / (float)sampleRate);
+        eqHpL.Coeff = lowCutCoeff;
+        eqHpR.Coeff = lowCutCoeff;
+
+        diffScaleTarget = DspHelper.DiffusionScale(diffusion);
 
         wet1Target = width * 0.5f + 0.5f;
         wet2Target = (1f - width) * 0.5f;

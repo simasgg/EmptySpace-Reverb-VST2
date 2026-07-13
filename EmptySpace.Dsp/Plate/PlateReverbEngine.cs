@@ -28,6 +28,7 @@ public sealed class PlateReverbEngine : IReverbEngine
     private const int TankApf1R = 908, TankDelay1R = 4217, TankApf2R = 2656, TankDelay2R = 3163;
     private const float DecayDiffusion1 = 0.70f;
     private const float DecayDiffusion2 = 0.50f;
+    private const float MaxInputDiffusionGain = 0.9f;
 
     // Stereo output taps (samples @ RefRate). Lines: 0-2 = right delay1/apf2/delay2, 3-5 = left.
     private static readonly int[] OutputTaps =
@@ -56,6 +57,8 @@ public sealed class PlateReverbEngine : IReverbEngine
     private readonly PlateAllpass apf2L = new(), apf2R = new();
     private readonly OnePoleLowpass dampL = new(), dampR = new();
     private readonly LowShelf bassL = new(), bassR = new();
+    private readonly OnePoleLowpass eqLpL = new(), eqLpR = new();
+    private readonly OnePoleHighpass eqHpL = new(), eqHpR = new();
 
     private readonly int[] tap = new int[14];
 
@@ -68,12 +71,15 @@ public sealed class PlateReverbEngine : IReverbEngine
 
     private float size = 0.5f, damping = 0.5f, bass = 0.5f, width = 1f, mix = 0.3f, preDelayMs;
     private float modDepth = 0.2f, modRate = 0.5f;
+    private float highCut = 1f, lowCut;
+    private float diffusion = DspHelper.LegacyDiffusion;
     private bool freeze;
 
     private float decay, inputGain;
 
     private float wet1, wet2, dryGain, wetGain;
     private float wet1Target, wet2Target, dryGainTarget, wetGainTarget;
+    private float diffScale = 1f, diffScaleTarget = 1f;
     private float smoothCoeff = 0.001f;
 
     public PlateReverbEngine()
@@ -174,6 +180,36 @@ public sealed class PlateReverbEngine : IReverbEngine
         }
     }
 
+    public float HighCut
+    {
+        get => highCut;
+        set
+        {
+            highCut = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
+    public float LowCut
+    {
+        get => lowCut;
+        set
+        {
+            lowCut = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
+    public float Diffusion
+    {
+        get => diffusion;
+        set
+        {
+            diffusion = Clamp01(value);
+            UpdateDerived();
+        }
+    }
+
     public void Prepare(double sampleRate, int maxBlockSize)
     {
         this.sampleRate = sampleRate <= 0 ? 44100.0 : sampleRate;
@@ -185,7 +221,6 @@ public sealed class PlateReverbEngine : IReverbEngine
         {
             var len = Scale(InputDiffusionLen[i]);
             inputDiffusers[i].SetSize(len, len);
-            inputDiffusers[i].Gain = InputDiffusionGain[i];
         }
 
         apf1L.SetSize(Scale(TankApf1L), excursion);
@@ -236,6 +271,10 @@ public sealed class PlateReverbEngine : IReverbEngine
         dampR.Clear();
         bassL.Clear();
         bassR.Clear();
+        eqLpL.Clear();
+        eqLpR.Clear();
+        eqHpL.Clear();
+        eqHpR.Clear();
         excPhase = 0.0;
 
         wet1 = wet1Target;
@@ -243,6 +282,7 @@ public sealed class PlateReverbEngine : IReverbEngine
         dryGain = dryGainTarget;
         wetGain = wetGainTarget;
         excDepth = excDepthTarget;
+        diffScale = diffScaleTarget;
     }
 
     public void Process(float[] left, float[] right, int count) => Process(left, right, 0, count);
@@ -260,6 +300,13 @@ public sealed class PlateReverbEngine : IReverbEngine
             wet1 += (wet1Target - wet1) * smoothCoeff;
             wet2 += (wet2Target - wet2) * smoothCoeff;
             excDepth += (excDepthTarget - excDepth) * smoothCoeff;
+            diffScale += (diffScaleTarget - diffScale) * smoothCoeff;
+
+            for (var d = 0; d < inputDiffusers.Length; d++)
+            {
+                var g = InputDiffusionGain[d] * diffScale;
+                inputDiffusers[d].Gain = g > MaxInputDiffusionGain ? MaxInputDiffusionGain : g;
+            }
 
             var inL = left[i];
             var inR = right[i];
@@ -287,8 +334,8 @@ public sealed class PlateReverbEngine : IReverbEngine
             var wetLraw = lo * WetTrim;
             var wetRraw = ro * WetTrim;
 
-            var wetL = wetLraw * wet1 + wetRraw * wet2;
-            var wetR = wetRraw * wet1 + wetLraw * wet2;
+            var wetL = eqHpL.Process(eqLpL.Process(wetLraw * wet1 + wetRraw * wet2));
+            var wetR = eqHpR.Process(eqLpR.Process(wetRraw * wet1 + wetLraw * wet2));
             left[i] = wetL * wetGain + inL * dryGain;
             right[i] = wetR * wetGain + inR * dryGain;
         }
@@ -308,8 +355,17 @@ public sealed class PlateReverbEngine : IReverbEngine
         bassL.Gain = bassGain;
         bassR.Gain = bassGain;
 
+        var highCutCoeff = highCut >= 1f ? 1f : 1f - MathF.Exp(-2f * MathF.PI * DspHelper.HighCutHz(highCut) / (float)sampleRate);
+        eqLpL.Coeff = highCutCoeff;
+        eqLpR.Coeff = highCutCoeff;
+
+        var lowCutCoeff = lowCut <= 0f ? 0f : 1f - MathF.Exp(-2f * MathF.PI * DspHelper.LowCutHz(lowCut) / (float)sampleRate);
+        eqHpL.Coeff = lowCutCoeff;
+        eqHpR.Coeff = lowCutCoeff;
+
         excDepthTarget = DspHelper.ModDepthMs(modDepth) * (float)sampleRate / 1000f;
         excInc = DspHelper.ModRateHz(modRate) / sampleRate;
+        diffScaleTarget = DspHelper.DiffusionScale(diffusion);
 
         wet1Target = width * 0.5f + 0.5f;
         wet2Target = (1f - width) * 0.5f;

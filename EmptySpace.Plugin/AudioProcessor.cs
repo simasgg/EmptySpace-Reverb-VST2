@@ -39,6 +39,8 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
 
     private float lastMix = -1f, lastSize = -1f, lastDamping = -1f, lastBass = -1f, lastWidth = -1f, lastPreDelay = -1f;
     private float lastModDepth = -1f, lastModRate = -1f;
+    private float lastHighCut = -1f, lastLowCut = -1f;
+    private float lastDiffusion = -1f;
     private bool lastFreeze;
 
     public bool Bypass { get; set; }
@@ -115,6 +117,9 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
         var freeze = parameters.FreezeManager.CurrentValue >= 0.5f;
         var modDepth = parameters.ModDepthManager.CurrentValue;
         var modRate = parameters.ModRateManager.CurrentValue;
+        var highCut = parameters.HighCutManager.CurrentValue;
+        var lowCut = parameters.LowCutManager.CurrentValue;
+        var diffusion = parameters.DiffusionManager.CurrentValue;
 
         if (mix != lastMix)
         {
@@ -177,6 +182,27 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
             freeverb.ModRate = modRate;
             plate.ModRate = modRate;
             lastModRate = modRate;
+        }
+
+        if (highCut != lastHighCut)
+        {
+            freeverb.HighCut = highCut;
+            plate.HighCut = highCut;
+            lastHighCut = highCut;
+        }
+
+        if (lowCut != lastLowCut)
+        {
+            freeverb.LowCut = lowCut;
+            plate.LowCut = lowCut;
+            lastLowCut = lowCut;
+        }
+
+        if (diffusion != lastDiffusion)
+        {
+            freeverb.Diffusion = diffusion;
+            plate.Diffusion = diffusion;
+            lastDiffusion = diffusion;
         }
 
         // Mode: 0 = Plate -> crossfade to 1, 1 = Freeverb -> crossfade to 0

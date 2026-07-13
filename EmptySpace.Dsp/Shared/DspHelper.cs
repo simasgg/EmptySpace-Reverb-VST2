@@ -39,4 +39,33 @@ internal static class DspHelper
     /// rate that used to be hard-wired — so the default cannot colour the stock plate.
     /// </summary>
     public static float ModRateHz(float rate) => MathF.Pow(10f, 2f * rate - 1f);
+
+    /// <summary>
+    /// Maps the normalized HighCut control (0..1) to the wet-EQ low-pass cutoff in Hz, log
+    /// 1 kHz..20 kHz. The top endpoint (x = 1, the default) means <b>Off</b> — the engines bypass the
+    /// filter exactly instead of running a 20 kHz pole — so the default cannot colour the sound by
+    /// construction.
+    /// </summary>
+    public static float HighCutHz(float highCut) => 1000f * MathF.Pow(20f, highCut);
+
+    /// <summary>
+    /// Maps the normalized LowCut control (0..1) to the wet-EQ high-pass cutoff in Hz, log
+    /// 20 Hz..1 kHz. The bottom endpoint (x = 0, the default) means <b>Off</b> — the engines bypass
+    /// the filter exactly — so the default cannot colour the sound by construction.
+    /// </summary>
+    public static float LowCutHz(float lowCut) => 20f * MathF.Pow(50f, lowCut);
+
+    /// <summary>
+    /// The Diffusion knob position whose scale is exactly 1× — the legacy hard-wired diffusion amount
+    /// (and the parameter's default), so the stock sound sits at 75 % with headroom above it.
+    /// </summary>
+    public const float LegacyDiffusion = 0.75f;
+
+    /// <summary>
+    /// Maps the normalized Diffusion control (0..1) to a scale applied to each engine's hard-wired
+    /// diffusion gains (the plate's input diffusers, Freeverb's all-pass feedback): 0 → 0 (discrete
+    /// echoes), <see cref="LegacyDiffusion"/> → exactly 1× (x / x == 1, so default gains are
+    /// bit-exact), 1 → 1.33× (engines clamp for all-pass stability).
+    /// </summary>
+    public static float DiffusionScale(float diffusion) => diffusion / LegacyDiffusion;
 }

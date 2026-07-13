@@ -7,14 +7,14 @@ namespace EmptySpace.Plugin.Editor;
 
 /// <summary>
 /// The plugin's custom editor surface: a MIX / DECAY / PRE-DELAY slider cluster, owner-drawn knobs
-/// (Width plus the DAMPING and MOD groups) and a Freeze latch, bound to the plugin's parameters. A
-/// timer polls the parameters so host automation is reflected live; user gestures write straight back
-/// to the host. This runs on the UI thread only — it never touches the audio path, so there are no
-/// real-time constraints here.
+/// (a Width + Diffusion middle column plus the DAMPING, MOD and EQ groups) and a Freeze latch in its
+/// own strip right of EQ, bound to the plugin's parameters. A timer polls the parameters so host
+/// automation is reflected live; user gestures write straight back to the host. This runs on the UI
+/// thread only — it never touches the audio path, so there are no real-time constraints here.
 /// </summary>
 internal sealed class ReverbEditorControl : UserControl
 {
-    public const int EditorWidth = 700;
+    public const int EditorWidth = 954;
     public const int EditorHeight = 300;
     private const float SideMargin = 18f;
     private const float DividerY = 50f;
@@ -30,18 +30,26 @@ internal sealed class ReverbEditorControl : UserControl
     private const float SliderCol1 = SliderCol0 + SliderWidth + SliderGap;
     private const float SliderCol2 = SliderCol1 + SliderWidth + SliderGap;
 
-    // Middle column between the slider cluster and the group boxes: Width (top) / Freeze (bottom).
+    // Middle column between the slider cluster and the group boxes: Width (top) / Diffusion (bottom).
     private const float MidCol = 278f;
 
-    // DAMPING + MOD group boxes: right of the middle column, same top/bottom as the sliders so the
-    // framing elements match height. Each stacks two knobs under an accent title — DAMPING holds
-    // HIGH + BASS, MOD holds DEPTH + RATE (the plate tank-LFO; dimmed while Freeverb is active).
+    // DAMPING + MOD + EQ group boxes: right of the middle column, same top/bottom as the sliders so
+    // the framing elements match height. Each stacks two knobs under an accent title — DAMPING holds
+    // HIGH + BASS, MOD holds DEPTH + RATE (the plate tank-LFO; dimmed while Freeverb is active), and
+    // EQ holds HIGH CUT + LOW CUT (wet-output cuts honored by both engines, so it never dims).
+    // Rightmost, past EQ, sits the FREEZE latch in its own strip (vertically centred in the box span).
     private const float GroupBoxWidth = 124f;
     private const float GroupBoxGap = 12f;
     private const float GroupTitleHeight = 22f;
     private const float GroupKnobRadius = 26f;
     private const float GroupKnobCellHeight = (SliderBottom - Row1Y - GroupTitleHeight) / 2f;
-    private const float ModBoxRight = EditorWidth - SideMargin;
+    private const float FreezeColRight = EditorWidth - SideMargin;
+    private const float FreezeColLeft = FreezeColRight - CellWidth;
+    private const float FreezeHeight = 60f;
+    private const float FreezeTop = (Row1Y + SliderBottom - FreezeHeight) / 2f;
+    private const float EqBoxRight = FreezeColLeft - GroupBoxGap;
+    private const float EqBoxLeft = EqBoxRight - GroupBoxWidth;
+    private const float ModBoxRight = EqBoxLeft - GroupBoxGap;
     private const float ModBoxLeft = ModBoxRight - GroupBoxWidth;
     private const float DampingBoxRight = ModBoxLeft - GroupBoxGap;
     private const float DampingBoxLeft = DampingBoxRight - GroupBoxWidth;
@@ -84,7 +92,8 @@ internal sealed class ReverbEditorControl : UserControl
         widgets.Add(new VerticalSliderWidget("Pre-Delay", parameters.PreDelayManager, 0f, 200f, 10f, SliderCell(SliderCol2), FormatMs));
 
         widgets.Add(new KnobWidget("Width", parameters.WidthManager, 0f, 1f, 1.00f, Cell(MidCol, Row1Y), KnobRadius, FormatPercent));
-        widgets.Add(new ToggleWidget("Freeze", parameters.FreezeManager, new RectangleF(MidCol, Row2Y + 22f, CellWidth, 60f)));
+        widgets.Add(new KnobWidget("Diffusion", parameters.DiffusionManager, 0f, 1f, 0.75f, Cell(MidCol, Row2Y), KnobRadius, FormatPercent));
+        widgets.Add(new ToggleWidget("Freeze", parameters.FreezeManager, new RectangleF(FreezeColLeft, FreezeTop, CellWidth, FreezeHeight)));
 
         const float groupKnobTop = Row1Y + GroupTitleHeight;
         widgets.Add(new KnobWidget("High", parameters.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatPercent));
@@ -95,8 +104,11 @@ internal sealed class ReverbEditorControl : UserControl
         widgets.Add(modDepthKnob);
         widgets.Add(modRateKnob);
 
+        widgets.Add(new KnobWidget("High Cut", parameters.HighCutManager, 0f, 1f, 1.00f, new RectangleF(EqBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatHighCut));
+        widgets.Add(new KnobWidget("Low Cut", parameters.LowCutManager, 0f, 1f, 0.00f, new RectangleF(EqBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatLowCut));
+
         modeManager = parameters.ModeManager;
-        widgets.Add(new ModeWidget("Mode", parameters.ModeManager, new RectangleF(ModBoxRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
+        widgets.Add(new ModeWidget("Mode", parameters.ModeManager, new RectangleF(FreezeColRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
 
         syncTimer.Start();
         Invalidate();
@@ -121,6 +133,7 @@ internal sealed class ReverbEditorControl : UserControl
 
         DrawGroupBox(g, "DAMPING", DampingBoxLeft);
         DrawGroupBox(g, "MOD", ModBoxLeft);
+        DrawGroupBox(g, "EQ", EqBoxLeft);
 
         foreach (var widget in widgets)
             widget.Paint(g, theme);
@@ -246,6 +259,12 @@ internal sealed class ReverbEditorControl : UserControl
     private static string FormatModDepth(float raw) => $"{raw * 2f:0.00} ms";
 
     private static string FormatModRate(float raw) => $"{MathF.Pow(10f, 2f * raw - 1f):0.00} Hz";
+
+    private static string FormatHighCut(float raw) => raw >= 1f ? "Off" : FormatHz(1000f * MathF.Pow(20f, raw));
+
+    private static string FormatLowCut(float raw) => raw <= 0f ? "Off" : FormatHz(20f * MathF.Pow(50f, raw));
+
+    private static string FormatHz(float hz) => $"{(int)MathF.Round(hz)} Hz";
 
     protected override void Dispose(bool disposing)
     {
