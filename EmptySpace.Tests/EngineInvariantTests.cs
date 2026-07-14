@@ -16,7 +16,7 @@ public class EngineInvariantTests
 
     private static IReverbEngine Create(ReverbMode mode) => mode == ReverbMode.Freeverb ? new FreeverbEngine() : new PlateReverbEngine();
 
-    private static IReverbEngine Make(ReverbMode mode, float mix = 0.5f, float size = 0.7f, float damping = 0.4f, float bass = 0.5f, float width = 1f, float modDepth = 0.2f, float modRate = 0.5f, float highCut = 1f, float lowCut = 0f, float diffusion = 0.75f, int sampleRate = SampleRate)
+    private static IReverbEngine Make(ReverbMode mode, float mix = 0.5f, float size = 0.7f, float damping = 0.4f, float bass = 0.5f, float width = 1f, float modDepth = 0.2f, float modRate = 0.5f, bool modDrift = false, float highCut = 1f, float lowCut = 0f, float diffusion = 0.75f, int sampleRate = SampleRate)
     {
         var r = Create(mode);
         r.Prepare(sampleRate, 512);
@@ -28,6 +28,7 @@ public class EngineInvariantTests
         r.PreDelayMs = 0f;
         r.ModDepth = modDepth;
         r.ModRate = modRate;
+        r.ModDrift = modDrift;
         r.HighCut = highCut;
         r.LowCut = lowCut;
         r.Diffusion = diffusion;
@@ -475,6 +476,105 @@ public class EngineInvariantTests
         {
             rev.ModDepth = (k & 1) == 0 ? 0.3f : 0.8f;
             rev.ModRate = (k & 1) == 0 ? 0.4f : 0.9f;
+            rev.Process(l, r, l.Length);
+        }
+
+        var after = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.Equal(0, after - before);
+    }
+
+    [Theory]
+    [InlineData(ReverbMode.Plate)]
+    [InlineData(ReverbMode.Freeverb)]
+    public void Freeze_Stays_Bounded_With_Drift_Max_Mod(ReverbMode mode)
+    {
+        var rev = Make(mode, mix: 1f, size: 0.6f, damping: 0.5f, modDepth: 1f, modRate: 1f, modDrift: true);
+
+        const int warm = SampleRate / 2;
+        var wl = new float[warm];
+        var wr = new float[warm];
+        for (var i = 0; i < warm; i++)
+        {
+            wl[i] = 0.5f * MathF.Sin(i * 0.05f);
+            wr[i] = 0.5f * MathF.Sin(i * 0.045f);
+        }
+
+        rev.Process(wl, wr, warm);
+        rev.Freeze = true;
+
+        const int n = SampleRate * 4;
+        var l = new float[n];
+        var r = new float[n];
+        rev.Process(l, r, n);
+
+        for (var i = 0; i < n; i++)
+            Assert.True(float.IsFinite(l[i]) && float.IsFinite(r[i]), $"frozen output non-finite at {i}");
+
+        var early = WindowRms(l, r, 0, SampleRate / 4);
+        var late = WindowRms(l, r, n - SampleRate / 4, n);
+        Assert.True(early > 0, "freeze produced no sustain");
+        Assert.True(late <= early * 1.5, $"frozen tail grew under max DRIFT modulation (early={early}, late={late})");
+    }
+
+    [Theory]
+    [InlineData(ReverbMode.Plate)]
+    [InlineData(ReverbMode.Freeverb)]
+    public void Render_Is_BlockSize_Invariant_With_Drift(ReverbMode mode)
+    {
+        const int n = SampleRate * 2;
+        var refL = new float[n];
+        var refR = new float[n];
+        for (var i = 0; i < n; i++)
+        {
+            refL[i] = 0.5f * MathF.Sin(i * 0.031f) + 0.3f * MathF.Sin(i * 0.117f);
+            refR[i] = 0.4f * MathF.Sin(i * 0.043f) - 0.25f * MathF.Sin(i * 0.091f);
+        }
+
+        var oneL = (float[])refL.Clone();
+        var oneR = (float[])refR.Clone();
+        Make(mode, modDepth: 0.85f, modRate: 0.8f, modDrift: true).Process(oneL, oneR, n);
+
+        var blkL = (float[])refL.Clone();
+        var blkR = (float[])refR.Clone();
+        var rev = Make(mode, modDepth: 0.85f, modRate: 0.8f, modDrift: true);
+        int[] blocks = [1, 32, 512, 7, 333, 1024, 17];
+        int pos = 0, bi = 0;
+        while (pos < n)
+        {
+            var len = Math.Min(blocks[bi++ % blocks.Length], n - pos);
+            rev.Process(blkL, blkR, pos, len);
+            pos += len;
+        }
+
+        for (var i = 0; i < n; i++)
+        {
+            Assert.True(oneL[i] == blkL[i], $"L differs at {i}: one-shot={oneL[i]} blocked={blkL[i]}");
+            Assert.True(oneR[i] == blkR[i], $"R differs at {i}: one-shot={oneR[i]} blocked={blkR[i]}");
+        }
+    }
+
+    [Theory]
+    [InlineData(ReverbMode.Plate)]
+    [InlineData(ReverbMode.Freeverb)]
+    public void Process_Does_Not_Allocate_With_Shape_Changes(ReverbMode mode)
+    {
+        var rev = Make(mode, modDepth: 0.6f, modRate: 0.7f);
+        var l = new float[512];
+        var r = new float[512];
+        for (var i = 0; i < l.Length; i++)
+        {
+            l[i] = 0.01f * i;
+            r[i] = -0.01f * i;
+        }
+
+        for (var k = 0; k < 50; k++)
+            rev.Process(l, r, l.Length);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var k = 0; k < 1000; k++)
+        {
+            rev.ModDrift = (k & 1) == 0;
             rev.Process(l, r, l.Length);
         }
 

@@ -153,6 +153,8 @@ public sealed class FreeverbEngine : IReverbEngine
 
     public float ModRate { get; set; } = 0.5f;
 
+    public bool ModDrift { get; set; }
+
     public float HighCut
     {
         get => highCut;

@@ -42,6 +42,7 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
     private float lastHighCut = -1f, lastLowCut = -1f;
     private float lastDiffusion = -1f;
     private bool lastFreeze;
+    private bool lastModDrift;
 
     public bool Bypass { get; set; }
 
@@ -120,6 +121,7 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
         var highCut = parameters.HighCutManager.CurrentValue;
         var lowCut = parameters.LowCutManager.CurrentValue;
         var diffusion = parameters.DiffusionManager.CurrentValue;
+        var modDrift = parameters.ModShapeManager.CurrentValue >= 0.5f;
 
         if (mix != lastMix)
         {
@@ -203,6 +205,13 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
             freeverb.Diffusion = diffusion;
             plate.Diffusion = diffusion;
             lastDiffusion = diffusion;
+        }
+
+        if (modDrift != lastModDrift)
+        {
+            freeverb.ModDrift = modDrift;
+            plate.ModDrift = modDrift;
+            lastModDrift = modDrift;
         }
 
         // Mode: 0 = Plate -> crossfade to 1, 1 = Freeverb -> crossfade to 0

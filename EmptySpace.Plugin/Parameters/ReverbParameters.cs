@@ -31,6 +31,7 @@ internal sealed class ReverbParameters
         HighCutManager = AddNormalized(infos, category, "HighCut", "HiCut", "hcut", 1.00f);
         LowCutManager = AddNormalized(infos, category, "LowCut", "LoCut", "lcut", 0.00f);
         DiffusionManager = AddNormalized(infos, category, "Diffuse", "Amount", "diff", 0.75f);
+        ModShapeManager = AddSwitch(infos, category, "ModShape", "Sin/Drft", "lfo");
     }
 
     public VstParameterManager MixManager { get; }
@@ -46,6 +47,7 @@ internal sealed class ReverbParameters
     public VstParameterManager HighCutManager { get; }
     public VstParameterManager LowCutManager { get; }
     public VstParameterManager DiffusionManager { get; }
+    public VstParameterManager ModShapeManager { get; }
 
     private static VstParameterManager AddNormalized(VstParameterInfoCollection infos, VstParameterCategory category, string name, string label, string shortLabel, float defaultValue)
     {

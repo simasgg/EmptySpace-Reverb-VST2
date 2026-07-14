@@ -19,8 +19,10 @@ using EmptySpace.TestHarness;
 //          low cut log 20 Hz..1 kHz; defaults 1.0 / 0.0 = Off, an exact bypass). Optional.
 //        --diffusion <0..1> -> echo-smear amount, both engines (default 0.75 = the legacy hard-wired
 //          gains exactly; 0 = discrete/grainy, 1 = maximum wash). Optional.
+//        --modshape <0|1> -> plate tank-LFO shape (0 = Sine, the legacy cyclic default; 1 = Drift, a
+//          seeded random wander; inert on Freeverb). Optional.
 var mode = ReverbMode.Plate;
-float? bass = null, modDepth = null, modRate = null, highCut = null, lowCut = null, diffusion = null;
+float? bass = null, modDepth = null, modRate = null, highCut = null, lowCut = null, diffusion = null, modShape = null;
 var positional = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
@@ -41,6 +43,8 @@ for (var i = 0; i < args.Length; i++)
         lowCut = float.Parse(args[++i], CultureInfo.InvariantCulture);
     else if (a.Equals("--diffusion", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
         diffusion = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if (a.Equals("--modshape", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        modShape = float.Parse(args[++i], CultureInfo.InvariantCulture);
     else
         positional.Add(a);
 }
@@ -95,9 +99,11 @@ if (lowCut is { } lc)
     reverb.LowCut = lc;
 if (diffusion is { } df)
     reverb.Diffusion = df;
+if (modShape is { } ms)
+    reverb.ModDrift = ms >= 0.5f;
 
 Console.WriteLine($"Engine: {mode}");
-Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Bass={reverb.Bass} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms ModDepth={reverb.ModDepth} ModRate={reverb.ModRate} HighCut={reverb.HighCut} LowCut={reverb.LowCut} Diffusion={reverb.Diffusion}");
+Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Bass={reverb.Bass} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms ModDepth={reverb.ModDepth} ModRate={reverb.ModRate} ModShape={(reverb.ModDrift ? "Drift" : "Sine")} HighCut={reverb.HighCut} LowCut={reverb.LowCut} Diffusion={reverb.Diffusion}");
 
 var tail = sampleRate * 3;
 var total = input.Length + tail;

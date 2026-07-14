@@ -7,10 +7,11 @@ namespace EmptySpace.Plugin.Editor;
 
 /// <summary>
 /// The plugin's custom editor surface: a MIX / DECAY / PRE-DELAY slider cluster, owner-drawn knobs
-/// (a Width + Diffusion middle column plus the DAMPING, MOD and EQ groups) and a Freeze latch in its
-/// own strip right of EQ, bound to the plugin's parameters. A timer polls the parameters so host
-/// automation is reflected live; user gestures write straight back to the host. This runs on the UI
-/// thread only — it never touches the audio path, so there are no real-time constraints here.
+/// (a Width + Diffusion middle column plus the DAMPING, MOD and EQ groups) and a strip right of EQ
+/// stacking the Freeze latch over the MOD SHAPE (SINE/DRIFT) pill, bound to the plugin's parameters.
+/// A timer polls the parameters so host automation is reflected live; user gestures write straight
+/// back to the host. This runs on the UI thread only — it never touches the audio path, so there are
+/// no real-time constraints here.
 /// </summary>
 internal sealed class ReverbEditorControl : UserControl
 {
@@ -37,7 +38,9 @@ internal sealed class ReverbEditorControl : UserControl
     // the framing elements match height. Each stacks two knobs under an accent title — DAMPING holds
     // HIGH + BASS, MOD holds DEPTH + RATE (the plate tank-LFO; dimmed while Freeverb is active), and
     // EQ holds HIGH CUT + LOW CUT (wet-output cuts honored by both engines, so it never dims).
-    // Rightmost, past EQ, sits the FREEZE latch in its own strip (vertically centred in the box span).
+    // Rightmost, past EQ, the strip splits into two stacked cells: the FREEZE latch centred in the
+    // upper cell, and the MOD SHAPE (SINE/DRIFT) pill under its dim caption centred in the lower —
+    // the pill is plate-only like the MOD knobs, so it dims + goes inert while FREEZE stays live.
     private const float GroupBoxWidth = 124f;
     private const float GroupBoxGap = 12f;
     private const float GroupTitleHeight = 22f;
@@ -46,7 +49,12 @@ internal sealed class ReverbEditorControl : UserControl
     private const float FreezeColRight = EditorWidth - SideMargin;
     private const float FreezeColLeft = FreezeColRight - CellWidth;
     private const float FreezeHeight = 60f;
-    private const float FreezeTop = (Row1Y + SliderBottom - FreezeHeight) / 2f;
+    private const float FreezeCellBottom = (Row1Y + SliderBottom) / 2f;
+    private const float FreezeTop = (Row1Y + FreezeCellBottom - FreezeHeight) / 2f;
+    private const float ShapeCaptionHeight = 16f;
+    private const float ShapePillHeight = 26f;
+    private const float ShapeCaptionTop = (FreezeCellBottom + SliderBottom - (ShapeCaptionHeight + 2f + ShapePillHeight)) / 2f;
+    private const float ShapePillTop = ShapeCaptionTop + ShapeCaptionHeight + 2f;
     private const float EqBoxRight = FreezeColLeft - GroupBoxGap;
     private const float EqBoxLeft = EqBoxRight - GroupBoxWidth;
     private const float ModBoxRight = EqBoxLeft - GroupBoxGap;
@@ -61,13 +69,14 @@ internal sealed class ReverbEditorControl : UserControl
     private VstParameterManager? modeManager;
     private KnobWidget? modDepthKnob;
     private KnobWidget? modRateKnob;
+    private ModeWidget? modShapePill;
     private Widget? active;
     private float dragStartY;
     private bool initialized;
 
     private bool FreeverbActive => modeManager?.CurrentValue >= 0.5f;
 
-    private bool IsInteractive(Widget widget) => !FreeverbActive || (widget != modDepthKnob && widget != modRateKnob);
+    private bool IsInteractive(Widget widget) => !FreeverbActive || (widget != modDepthKnob && widget != modRateKnob && widget != modShapePill);
 
     public ReverbEditorControl()
     {
@@ -94,6 +103,9 @@ internal sealed class ReverbEditorControl : UserControl
         widgets.Add(new KnobWidget("Width", parameters.WidthManager, 0f, 1f, 1.00f, Cell(MidCol, Row1Y), KnobRadius, FormatPercent));
         widgets.Add(new KnobWidget("Diffusion", parameters.DiffusionManager, 0f, 1f, 0.75f, Cell(MidCol, Row2Y), KnobRadius, FormatPercent));
         widgets.Add(new ToggleWidget("Freeze", parameters.FreezeManager, new RectangleF(FreezeColLeft, FreezeTop, CellWidth, FreezeHeight)));
+
+        modShapePill = new ModeWidget("ModShape", parameters.ModShapeManager, new RectangleF(FreezeColLeft, ShapePillTop, CellWidth, ShapePillHeight), ["SINE", "DRIFT"]);
+        widgets.Add(modShapePill);
 
         const float groupKnobTop = Row1Y + GroupTitleHeight;
         widgets.Add(new KnobWidget("High", parameters.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatPercent));
@@ -134,12 +146,16 @@ internal sealed class ReverbEditorControl : UserControl
         DrawGroupBox(g, "DAMPING", DampingBoxLeft);
         DrawGroupBox(g, "MOD", ModBoxLeft);
         DrawGroupBox(g, "EQ", EqBoxLeft);
+        EditorDraw.DrawCentered(g, "MOD SHAPE", theme.LabelFont, theme.TextDimBrush, new RectangleF(FreezeColLeft, ShapeCaptionTop, CellWidth, ShapeCaptionHeight));
 
         foreach (var widget in widgets)
             widget.Paint(g, theme);
 
         if (FreeverbActive)
+        {
             DimModGroup(g);
+            DimShapePill(g);
+        }
     }
 
     private void DrawGroupBox(Graphics g, string title, float left)
@@ -160,6 +176,13 @@ internal sealed class ReverbEditorControl : UserControl
     private void DimModGroup(Graphics g)
     {
         using var path = EditorDraw.RoundedRectangle(GroupBox(ModBoxLeft), 10f);
+        using var scrim = new SolidBrush(Color.FromArgb(150, theme.BackgroundBottom));
+        g.FillPath(scrim, path);
+    }
+
+    private void DimShapePill(Graphics g)
+    {
+        using var path = EditorDraw.RoundedRectangle(new RectangleF(FreezeColLeft, ShapeCaptionTop, CellWidth, ShapePillTop + ShapePillHeight - ShapeCaptionTop), 10f);
         using var scrim = new SolidBrush(Color.FromArgb(150, theme.BackgroundBottom));
         g.FillPath(scrim, path);
     }

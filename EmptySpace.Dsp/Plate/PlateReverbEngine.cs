@@ -10,7 +10,11 @@ namespace EmptySpace.Dsp.Plate;
 /// are read from a fixed set of taps inside the tank. The modulated tank all-passes give the tail
 /// its slow movement (the lush, Valhalla-like character); <see cref="ModDepth"/>/<see cref="ModRate"/>
 /// set the LFO's excursion and speed, and their defaults reproduce the tuning that used to be
-/// hard-wired (0.40 ms @ 1.00 Hz), so default renders are unchanged.
+/// hard-wired (0.40 ms @ 1.00 Hz), so default renders are unchanged. <see cref="ModDrift"/> switches
+/// the LFO shape from the classic near-quadrature sines to a non-cyclic random wander (seeded
+/// sample-and-hold targets ramped over one RATE period) — both generators always advance and a
+/// glided blend crossfades them, so a shape flip never steps the modulated tap and the SINE default
+/// stays bit-exact.
 ///
 /// Same parameter surface as <see cref="FreeverbEngine"/> (it implements <see cref="IReverbEngine"/>),
 /// so the plugin can swap between them. Allocation-free in <see cref="Process(float[],float[],int,int)"/>;
@@ -47,6 +51,11 @@ public sealed class PlateReverbEngine : IReverbEngine
     private const float MaxPreDelayMs = 250f;
     private const float SmoothTimeSeconds = 0.02f;
 
+    // Distinct L/R xorshift32 seeds decorrelate the DRIFT wander per channel — the drift twin of the
+    // sine pair's 6.2800/6.2847 detune. Reseeded in Reset so renders are deterministic.
+    private const uint DriftSeedL = 0x9E3779B9u;
+    private const uint DriftSeedR = 0x7F4A7C15u;
+
     private readonly PreDelayLine preDelay = new();
     private readonly OnePoleLowpass bandwidth = new();
     private readonly PlateAllpass[] inputDiffusers = new PlateAllpass[4];
@@ -69,8 +78,14 @@ public sealed class PlateReverbEngine : IReverbEngine
     private float excDepth;
     private float excDepthTarget;
 
+    private double driftPhase;
+    private uint driftRandL = DriftSeedL, driftRandR = DriftSeedR;
+    private float driftPrevL, driftTargetL, driftPrevR, driftTargetR;
+    private float driftBlend, driftBlendTarget;
+
     private float size = 0.5f, damping = 0.5f, bass = 0.5f, width = 1f, mix = 0.3f, preDelayMs;
     private float modDepth = 0.2f, modRate = 0.5f;
+    private bool modDrift;
     private float highCut = 1f, lowCut;
     private float diffusion = DspHelper.LegacyDiffusion;
     private bool freeze;
@@ -180,6 +195,16 @@ public sealed class PlateReverbEngine : IReverbEngine
         }
     }
 
+    public bool ModDrift
+    {
+        get => modDrift;
+        set
+        {
+            modDrift = value;
+            UpdateDerived();
+        }
+    }
+
     public float HighCut
     {
         get => highCut;
@@ -277,12 +302,21 @@ public sealed class PlateReverbEngine : IReverbEngine
         eqHpR.Clear();
         excPhase = 0.0;
 
+        driftPhase = 0.0;
+        driftRandL = DriftSeedL;
+        driftRandR = DriftSeedR;
+        driftPrevL = NextDriftTarget(ref driftRandL);
+        driftTargetL = NextDriftTarget(ref driftRandL);
+        driftPrevR = NextDriftTarget(ref driftRandR);
+        driftTargetR = NextDriftTarget(ref driftRandR);
+
         wet1 = wet1Target;
         wet2 = wet2Target;
         dryGain = dryGainTarget;
         wetGain = wetGainTarget;
         excDepth = excDepthTarget;
         diffScale = diffScaleTarget;
+        driftBlend = driftBlendTarget;
     }
 
     public void Process(float[] left, float[] right, int count) => Process(left, right, 0, count);
@@ -300,6 +334,7 @@ public sealed class PlateReverbEngine : IReverbEngine
             wet1 += (wet1Target - wet1) * smoothCoeff;
             wet2 += (wet2Target - wet2) * smoothCoeff;
             excDepth += (excDepthTarget - excDepth) * smoothCoeff;
+            driftBlend += (driftBlendTarget - driftBlend) * smoothCoeff;
             diffScale += (diffScaleTarget - diffScale) * smoothCoeff;
 
             for (var d = 0; d < inputDiffusers.Length; d++)
@@ -314,9 +349,26 @@ public sealed class PlateReverbEngine : IReverbEngine
             var pre = bandwidth.Process(preDelay.Process((inL + inR) * inputGain));
             var split = inputDiffusers[3].Process(inputDiffusers[2].Process(inputDiffusers[1].Process(inputDiffusers[0].Process(pre))));
 
-            var excL = excDepth * (1f + (float)Math.Cos(excPhase * 6.2800));
-            var excR = excDepth * (1f + (float)Math.Sin(excPhase * 6.2847));
+            var sineL = 1f + (float)Math.Cos(excPhase * 6.2800);
+            var sineR = 1f + (float)Math.Sin(excPhase * 6.2847);
             excPhase += excInc;
+            driftPhase += excInc;
+
+            if (driftPhase >= 1.0)
+            {
+                driftPhase -= 1.0;
+                driftPrevL = driftTargetL;
+                driftTargetL = NextDriftTarget(ref driftRandL);
+                driftPrevR = driftTargetR;
+                driftTargetR = NextDriftTarget(ref driftRandR);
+            }
+
+            var driftT = (float)driftPhase;
+
+            var driftL = driftPrevL + (driftTargetL - driftPrevL) * driftT;
+            var driftR = driftPrevR + (driftTargetR - driftPrevR) * driftT;
+            var excL = excDepth * (sineL + driftBlend * (driftL - sineL));
+            var excR = excDepth * (sineR + driftBlend * (driftR - sineR));
 
             var aL = apf1L.Process(split + decay * delay2R.Tap(delay2R.Length), excL);
             var lpL = bassL.Process(dampL.Process(delay1L.Process(aL)));
@@ -365,6 +417,7 @@ public sealed class PlateReverbEngine : IReverbEngine
 
         excDepthTarget = DspHelper.ModDepthMs(modDepth) * (float)sampleRate / 1000f;
         excInc = DspHelper.ModRateHz(modRate) / sampleRate;
+        driftBlendTarget = modDrift ? 1f : 0f;
         diffScaleTarget = DspHelper.DiffusionScale(diffusion);
 
         wet1Target = width * 0.5f + 0.5f;
@@ -382,6 +435,15 @@ public sealed class PlateReverbEngine : IReverbEngine
         var n = (int)MathF.Round((float)(tuningAtRef * sampleRate / RefRate));
 
         return n < 1 ? 1 : n;
+    }
+
+    private static float NextDriftTarget(ref uint state)
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+
+        return (state >> 8) * (2f / 16777216f);
     }
 
     private static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
