@@ -7,16 +7,17 @@ namespace EmptySpace.Plugin.Editor;
 
 /// <summary>
 /// The plugin's custom editor surface: a MIX / DECAY / PRE-DELAY slider cluster, owner-drawn knobs
-/// (a Width + Diffusion middle column plus the DAMPING, MOD and EQ groups) and a strip right of EQ
-/// stacking the Freeze latch over the MOD SHAPE (SINE/DRIFT) pill, bound to the plugin's parameters.
-/// A timer polls the parameters so host automation is reflected live; user gestures write straight
-/// back to the host. This runs on the UI thread only — it never touches the audio path, so there are
-/// no real-time constraints here.
+/// (a Width + Diffusion middle column plus the DAMPING, MOD and EQ groups), a strip right of EQ
+/// stacking the Freeze latch over the MOD SHAPE (SINE/DRIFT) pill, and a PRESET bar along the
+/// bottom strip (a ◀ name ▶ field opening the factory-voicing list), bound to the plugin's
+/// parameters. A timer polls the parameters so host automation is reflected live; user gestures
+/// write straight back to the host. This runs on the UI thread only — it never touches the audio
+/// path, so there are no real-time constraints here.
 /// </summary>
 internal sealed class ReverbEditorControl : UserControl
 {
     public const int EditorWidth = 954;
-    public const int EditorHeight = 300;
+    public const int EditorHeight = 336;
     private const float SideMargin = 18f;
     private const float DividerY = 50f;
     private const float Row1Y = 58f;
@@ -61,6 +62,11 @@ internal sealed class ReverbEditorControl : UserControl
     private const float ModBoxLeft = ModBoxRight - GroupBoxWidth;
     private const float DampingBoxRight = ModBoxLeft - GroupBoxGap;
     private const float DampingBoxLeft = DampingBoxRight - GroupBoxWidth;
+    private const float BottomDividerY = 300f;
+    private const float PresetFieldWidth = 300f;
+    private const float PresetFieldHeight = 24f;
+    private const float PresetFieldLeft = (EditorWidth - PresetFieldWidth) / 2f;
+    private const float PresetFieldTop = BottomDividerY + (EditorHeight - BottomDividerY - PresetFieldHeight) / 2f;
 
     private readonly EditorTheme theme = new();
     private readonly List<Widget> widgets = [];
@@ -70,6 +76,7 @@ internal sealed class ReverbEditorControl : UserControl
     private KnobWidget? modDepthKnob;
     private KnobWidget? modRateKnob;
     private ModeWidget? modShapePill;
+    private PresetBarWidget? presetBar;
     private Widget? active;
     private float dragStartY;
     private bool initialized;
@@ -122,6 +129,8 @@ internal sealed class ReverbEditorControl : UserControl
         modeManager = parameters.ModeManager;
         widgets.Add(new ModeWidget("Mode", parameters.ModeManager, new RectangleF(FreezeColRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
 
+        presetBar = new PresetBarWidget(parameters, new RectangleF(PresetFieldLeft, PresetFieldTop, PresetFieldWidth, PresetFieldHeight));
+
         syncTimer.Start();
         Invalidate();
     }
@@ -141,21 +150,31 @@ internal sealed class ReverbEditorControl : UserControl
         g.DrawString("reverb", theme.SubtitleFont, theme.TextDimBrush, new PointF(SideMargin - 4f + titleSize.Width, 19f));
 
         using (var divider = new Pen(theme.Divider, 1f))
+        {
             g.DrawLine(divider, SideMargin, DividerY, EditorWidth - SideMargin, DividerY);
+            g.DrawLine(divider, SideMargin, BottomDividerY, EditorWidth - SideMargin, BottomDividerY);
+        }
 
         DrawGroupBox(g, "DAMPING", DampingBoxLeft);
         DrawGroupBox(g, "MOD", ModBoxLeft);
         DrawGroupBox(g, "EQ", EqBoxLeft);
         EditorDraw.DrawCentered(g, "MOD SHAPE", theme.LabelFont, theme.TextDimBrush, new RectangleF(FreezeColLeft, ShapeCaptionTop, CellWidth, ShapeCaptionHeight));
 
+        using (var stripFormat = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
+            g.DrawString("PRESET", theme.LabelFont, theme.TextDimBrush, new RectangleF(SideMargin, BottomDividerY, PresetFieldLeft - SideMargin, EditorHeight - BottomDividerY), stripFormat);
+
         foreach (var widget in widgets)
             widget.Paint(g, theme);
+
+        presetBar?.Paint(g, theme);
 
         if (FreeverbActive)
         {
             DimModGroup(g);
             DimShapePill(g);
         }
+
+        presetBar?.PaintOverlay(g, theme);
     }
 
     private void DrawGroupBox(Graphics g, string title, float left)
@@ -195,6 +214,13 @@ internal sealed class ReverbEditorControl : UserControl
         if (e.Button != MouseButtons.Left)
             return;
 
+        if (presetBar != null && presetBar.OnPress(e.Location))
+        {
+            active = null;
+            Invalidate();
+            return;
+        }
+
         active = Find(e.Location);
         if (active == null)
             return;
@@ -207,6 +233,9 @@ internal sealed class ReverbEditorControl : UserControl
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
+        if (presetBar != null && presetBar.OnMove(e.Location))
+            Invalidate();
+
         if (active == null || e.Button != MouseButtons.Left)
             return;
 
@@ -229,6 +258,12 @@ internal sealed class ReverbEditorControl : UserControl
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {
         base.OnMouseDoubleClick(e);
+        if (presetBar != null && presetBar.OnDoublePress(e.Location))
+        {
+            Invalidate();
+            return;
+        }
+
         var widget = Find(e.Location);
         if (widget == null)
             return;
@@ -240,6 +275,9 @@ internal sealed class ReverbEditorControl : UserControl
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
+        if (presetBar?.OverlayOpen == true)
+            return;
+
         var widget = Find(e.Location);
         if (widget == null)
             return;
@@ -254,6 +292,9 @@ internal sealed class ReverbEditorControl : UserControl
         foreach (var widget in widgets)
             if (widget != active)
                 changed |= widget.Sync();
+
+        if (presetBar != null)
+            changed |= presetBar.Sync();
 
         if (changed)
             Invalidate();

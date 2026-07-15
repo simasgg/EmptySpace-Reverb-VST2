@@ -21,16 +21,54 @@ using EmptySpace.TestHarness;
 //          gains exactly; 0 = discrete/grainy, 1 = maximum wash). Optional.
 //        --modshape <0|1> -> plate tank-LFO shape (0 = Sine, the legacy cyclic default; 1 = Drift, a
 //          seeded random wander; inert on Freeverb). Optional.
+//        --preset <name> -> start from a factory voicing (Default, Cathedral, Hall, "Long chamber",
+//          "Rich chamber", "Short ambience"; case-insensitive). Replaces the built-in
+//          Size/Damping/Mix/Width/Pre-Delay tuning below and selects the row's engine; any explicit
+//          flag still wins on top. Optional.
+//        --mix/--size/--damping/--width <0..1>, --predelay <ms> -> the front-panel values (defaults:
+//          the built-in tuning, or the preset row when --preset is given). Optional.
 var mode = ReverbMode.Plate;
+var modeExplicit = false;
+ReverbPreset? preset = null;
+float? mix = null, size = null, damping = null, width = null, preDelay = null;
 float? bass = null, modDepth = null, modRate = null, highCut = null, lowCut = null, diffusion = null, modShape = null;
 var positional = new List<string>();
 for (var i = 0; i < args.Length; i++)
 {
     var a = args[i];
     if (a.Equals("--freeverb", StringComparison.OrdinalIgnoreCase))
+    {
         mode = ReverbMode.Freeverb;
+        modeExplicit = true;
+    }
     else if (a.Equals("--plate", StringComparison.OrdinalIgnoreCase))
+    {
         mode = ReverbMode.Plate;
+        modeExplicit = true;
+    }
+    else if (a.Equals("--preset", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+    {
+        var name = args[++i];
+        preset = ReverbPresets.Find(name);
+        if (preset is null)
+        {
+            Console.WriteLine($"Unknown preset '{name}'. Valid names:");
+            foreach (var p in ReverbPresets.All)
+                Console.WriteLine($"  {p.Name}");
+
+            return 1;
+        }
+    }
+    else if (a.Equals("--mix", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        mix = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if (a.Equals("--size", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        size = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if (a.Equals("--damping", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        damping = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if (a.Equals("--width", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        width = float.Parse(args[++i], CultureInfo.InvariantCulture);
+    else if (a.Equals("--predelay", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        preDelay = float.Parse(args[++i], CultureInfo.InvariantCulture);
     else if (a.Equals("--bass", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
         bass = float.Parse(args[++i], CultureInfo.InvariantCulture);
     else if (a.Equals("--moddepth", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
@@ -49,6 +87,9 @@ for (var i = 0; i < args.Length; i++)
         positional.Add(a);
 }
 args = positional.ToArray();
+
+if (preset is { } presetRow && !modeExplicit)
+    mode = presetRow.Mode;
 
 string? inputPath = null;
 var outputPath = Path.GetFullPath("emptyspace_out.wav");
@@ -82,11 +123,29 @@ var sampleRate = input.SampleRate;
 
 IReverbEngine reverb = mode == ReverbMode.Freeverb ? new FreeverbEngine() : new PlateReverbEngine();
 reverb.Prepare(sampleRate, 512);
-reverb.Size = 0.7f;
-reverb.Damping = 0.4f;
-reverb.Width = 1.0f;
-reverb.Mix = 0.35f;
-reverb.PreDelayMs = 20f;
+if (preset is { } row)
+{
+    row.Apply(reverb);
+}
+else
+{
+    reverb.Size = 0.7f;
+    reverb.Damping = 0.4f;
+    reverb.Width = 1.0f;
+    reverb.Mix = 0.35f;
+    reverb.PreDelayMs = 20f;
+}
+
+if (mix is { } mx)
+    reverb.Mix = mx;
+if (size is { } sz)
+    reverb.Size = sz;
+if (damping is { } dm)
+    reverb.Damping = dm;
+if (width is { } wd)
+    reverb.Width = wd;
+if (preDelay is { } pd)
+    reverb.PreDelayMs = pd;
 if (bass is { } b)
     reverb.Bass = b;
 if (modDepth is { } md)
@@ -103,6 +162,9 @@ if (modShape is { } ms)
     reverb.ModDrift = ms >= 0.5f;
 
 Console.WriteLine($"Engine: {mode}");
+if (preset is { } chosen)
+    Console.WriteLine($"Preset: {chosen.Name}");
+
 Console.WriteLine($"Reverb: Size={reverb.Size} Damping={reverb.Damping} Bass={reverb.Bass} Width={reverb.Width} Mix={reverb.Mix} PreDelay={reverb.PreDelayMs}ms ModDepth={reverb.ModDepth} ModRate={reverb.ModRate} ModShape={(reverb.ModDrift ? "Drift" : "Sine")} HighCut={reverb.HighCut} LowCut={reverb.LowCut} Diffusion={reverb.Diffusion}");
 
 var tail = sampleRate * 3;
@@ -120,7 +182,7 @@ Analyze(left, right, sampleRate);
 
 new WavFile { SampleRate = sampleRate, Left = left, Right = right }.Write(outputPath);
 Console.WriteLine($"Output: {outputPath}");
-return;
+return 0;
 
 static void Analyze(float[] l, float[] r, int sampleRate)
 {
