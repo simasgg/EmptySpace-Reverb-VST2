@@ -1,89 +1,105 @@
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Reflection;
 using EmptySpace.Plugin.Parameters;
 using Jacobi.Vst.Plugin.Framework;
 
 namespace EmptySpace.Plugin.Editor;
 
 /// <summary>
-/// The plugin's custom editor surface: a MIX / DECAY / PRE-DELAY slider cluster, owner-drawn knobs
-/// (a Width + Diffusion middle column plus the DAMPING, MOD and EQ groups), a strip right of EQ
-/// stacking the Freeze latch over the MOD SHAPE (SINE/DRIFT) pill, and a PRESET bar along the
-/// bottom strip (a ◀ name ▶ field opening the factory-voicing list), bound to the plugin's
-/// parameters. A timer polls the parameters so host automation is reflected live; user gestures
+/// The plugin's custom editor surface, styled after ValhallaVintageVerb: a two-tone wordmark over a
+/// near-black forest panel, the big ringed DECAY knob leading, a MIX / PREDELAY knob column beside
+/// it, then the DAMPING / SHAPE / EQ / MOD boxes — four equal columns of two stacked flat green
+/// knobs, each outlined in its section hue and shading darker toward the right — a bottom text bar
+/// of MODE / LFO / FREEZE selectors, and a two-line description strip explaining the current mode +
+/// LFO shape. The PRESETS ◀ name ▶ item rides the top strip between the wordmark and the info block,
+/// and its factory-voicing list drops below it. Everything is bound to
+/// the plugin's parameters: a timer polls them so host automation is reflected live; user gestures
 /// write straight back to the host. This runs on the UI thread only — it never touches the audio
 /// path, so there are no real-time constraints here.
+///
+/// Widgets the Freeverb engine ignores carry <see cref="Widget.PlateOnly"/>, which alone drives both
+/// the scrim and the gate — this control holds no list of them. Repaints are clipped to the widget
+/// whose value moved, except when Mode or the LFO shape changes, since those also redraw the
+/// description strip and the scrims.
 /// </summary>
 internal sealed class ReverbEditorControl : UserControl
 {
     public const int EditorWidth = 954;
-    public const int EditorHeight = 336;
-    private const float SideMargin = 18f;
-    private const float DividerY = 50f;
-    private const float Row1Y = 58f;
-    private const float Row2Y = 170f;
-    private const float CellWidth = 106f;
-    private const float CellHeight = 104f;
-    private const float KnobRadius = 30f;
-    private const float SliderWidth = 72f;
-    private const float SliderGap = 2f;
-    private const float SliderBottom = 270f;
-    private const float SliderCol0 = SideMargin;
-    private const float SliderCol1 = SliderCol0 + SliderWidth + SliderGap;
-    private const float SliderCol2 = SliderCol1 + SliderWidth + SliderGap;
+    public const int EditorHeight = 430;
 
-    // Middle column between the slider cluster and the group boxes: Width (top) / Diffusion (bottom).
-    private const float MidCol = 278f;
+    private const float SideMargin = 24f;
+    private const float TitleX = 22f;
+    private const float TitleY = 12f;
+    private const float MarkWidth = 5f;
+    private const float MarkHeight = 30f;
+    private const float TitleTextX = TitleX + MarkWidth + 12f;
+    private const float InfoTop = 14f;
+    private const float InfoLineHeight = 15f;
+    private const float AccentRuleHeight = 3f;
+    private const float CardRadius = 10f;
+    private const float PresetStripTop = 16f;
+    private const float PresetStripWidth = 330f;
+    private const float PresetStripHeight = 26f;
+    private const float ContentTop = 88f;
+    private const float ContentBottom = 318f;
+    private const float NarrowBoxWidth = 124f;
+    private const float BoxGap = 26f;
+    private const float BoxColumns = 4f;
+    private const float BoxStride = NarrowBoxWidth + BoxGap;
+    private const float DampingBoxLeft = EditorWidth - SideMargin - BoxColumns * NarrowBoxWidth - (BoxColumns - 1f) * BoxGap;
+    private const float ShapeBoxLeft = DampingBoxLeft + BoxStride;
+    private const float EqBoxLeft = ShapeBoxLeft + BoxStride;
+    private const float ModBoxLeft = EqBoxLeft + BoxStride;
+    private const float DecayCellLeft = 14f;
+    private const float DecayCellWidth = 176f;
+    private const float DecayOuterRadius = 74f;
+    private const float LeftCellLeft = DecayCellLeft + DecayCellWidth + BoxGap;
+    private const float LeftCellWidth = 100f;
+    private const float LeftCellHeight = 106f;
+    private const float MixCellTop = 92f;
+    private const float PreDelayCellTop = ContentBottom - LeftCellHeight;
+    private const float SmallKnobRadius = 25f;
+    private const float BoxTitleHeight = 26f;
+    private const float BoxInnerPadding = 10f;
+    private const float GroupRowGap = 14f;
+    private const float GroupKnobRadius = 21f;
+    private const float GroupKnobTop = ContentTop + BoxTitleHeight;
+    private const float GroupCellHeight = (ContentBottom - GroupKnobTop - BoxInnerPadding - GroupRowGap) / 2f;
+    private const float GroupRow2Top = GroupKnobTop + GroupCellHeight + GroupRowGap;
+    private const float BarY = 332f;
+    private const float BarHeight = 26f;
+    private const float LfoItemLeft = 300f;
+    private const float FreezeItemLeft = 470f;
+    private const float DescriptionLine1Y = 372f;
+    private const float DescriptionLine2Y = 394f;
 
-    // DAMPING + MOD + EQ group boxes: right of the middle column, same top/bottom as the sliders so
-    // the framing elements match height. Each stacks two knobs under an accent title — DAMPING holds
-    // HIGH + BASS, MOD holds DEPTH + RATE (the plate tank-LFO; dimmed while Freeverb is active), and
-    // EQ holds HIGH CUT + LOW CUT (wet-output cuts honored by both engines, so it never dims).
-    // Rightmost, past EQ, the strip splits into two stacked cells: the FREEZE latch centred in the
-    // upper cell, and the MOD SHAPE (SINE/DRIFT) pill under its dim caption centred in the lower —
-    // the pill is plate-only like the MOD knobs, so it dims + goes inert while FREEZE stays live.
-    private const float GroupBoxWidth = 124f;
-    private const float GroupBoxGap = 12f;
-    private const float GroupTitleHeight = 22f;
-    private const float GroupKnobRadius = 26f;
-    private const float GroupKnobCellHeight = (SliderBottom - Row1Y - GroupTitleHeight) / 2f;
-    private const float FreezeColRight = EditorWidth - SideMargin;
-    private const float FreezeColLeft = FreezeColRight - CellWidth;
-    private const float FreezeHeight = 60f;
-    private const float FreezeCellBottom = (Row1Y + SliderBottom) / 2f;
-    private const float FreezeTop = (Row1Y + FreezeCellBottom - FreezeHeight) / 2f;
-    private const float ShapeCaptionHeight = 16f;
-    private const float ShapePillHeight = 26f;
-    private const float ShapeCaptionTop = (FreezeCellBottom + SliderBottom - (ShapeCaptionHeight + 2f + ShapePillHeight)) / 2f;
-    private const float ShapePillTop = ShapeCaptionTop + ShapeCaptionHeight + 2f;
-    private const float EqBoxRight = FreezeColLeft - GroupBoxGap;
-    private const float EqBoxLeft = EqBoxRight - GroupBoxWidth;
-    private const float ModBoxRight = EqBoxLeft - GroupBoxGap;
-    private const float ModBoxLeft = ModBoxRight - GroupBoxWidth;
-    private const float DampingBoxRight = ModBoxLeft - GroupBoxGap;
-    private const float DampingBoxLeft = DampingBoxRight - GroupBoxWidth;
-    private const float BottomDividerY = 300f;
-    private const float PresetFieldWidth = 300f;
-    private const float PresetFieldHeight = 24f;
-    private const float PresetFieldLeft = (EditorWidth - PresetFieldWidth) / 2f;
-    private const float PresetFieldTop = BottomDividerY + (EditorHeight - BottomDividerY - PresetFieldHeight) / 2f;
+    private const string PlateDescription = "Plate: fast-building Dattorro tank, dense chorused tail, dark lush tone";
+    private const string FreeverbDescription = "Freeverb: classic Schroeder comb bank, looser grain, airier vintage tone";
+    private const string SineDescription = "Sine: cyclic dual-sine tank modulation, the classic chorused plate movement";
+    private const string DriftDescription = "Drift: seeded random wander modulation, non-cyclic and less pitchy";
+
+    private static readonly string[] InfoLines = [$"Version {ReadVersion()}", "EmptySpace VST2"];
 
     private readonly EditorTheme theme = new();
     private readonly List<Widget> widgets = [];
     private readonly System.Windows.Forms.Timer syncTimer;
+    private readonly LinearGradientBrush background;
+    private readonly (string Title, RectangleF Bounds, GraphicsPath Path, KnobPalette Palette)[] sectionCards;
 
     private VstParameterManager? modeManager;
-    private KnobWidget? modDepthKnob;
-    private KnobWidget? modRateKnob;
-    private ModeWidget? modShapePill;
+    private VstParameterManager? modShapeManager;
     private PresetBarWidget? presetBar;
     private Widget? active;
     private float dragStartY;
+    private float titleSplitX = -1f;
+    private bool lastFreeverbActive;
+    private bool lastDriftActive;
     private bool initialized;
 
-    private bool FreeverbActive => modeManager?.CurrentValue >= 0.5f;
+    private bool FreeverbActive => modeManager != null && ReverbParameters.SwitchOn(modeManager.CurrentValue);
 
-    private bool IsInteractive(Widget widget) => !FreeverbActive || (widget != modDepthKnob && widget != modRateKnob && widget != modShapePill);
+    private bool DriftActive => modShapeManager != null && ReverbParameters.SwitchOn(modShapeManager.CurrentValue);
 
     public ReverbEditorControl()
     {
@@ -92,6 +108,15 @@ internal sealed class ReverbEditorControl : UserControl
         AutoScaleMode = AutoScaleMode.None;
         Size = new Size(EditorWidth, EditorHeight);
         BackColor = theme.BackgroundBottom;
+        background = new LinearGradientBrush(new RectangleF(0f, 0f, EditorWidth, EditorHeight), theme.BackgroundTop, theme.BackgroundBottom, 90f);
+        sectionCards =
+        [
+            Card("DAMPING", DampingBoxLeft, theme.DampingPalette),
+            Card("SHAPE", ShapeBoxLeft, theme.ShapePalette),
+            Card("EQ", EqBoxLeft, theme.EqPalette),
+            Card("MOD", ModBoxLeft, theme.ModPalette),
+        ];
+
         syncTimer = new System.Windows.Forms.Timer { Interval = 33 };
         syncTimer.Tick += OnSyncTick;
     }
@@ -103,33 +128,32 @@ internal sealed class ReverbEditorControl : UserControl
 
         initialized = true;
 
-        widgets.Add(new VerticalSliderWidget("Mix", parameters.MixManager, 0f, 1f, 0.30f, SliderCell(SliderCol0), FormatPercent));
-        widgets.Add(new VerticalSliderWidget("Decay", parameters.SizeManager, 0f, 1f, 0.50f, SliderCell(SliderCol1), FormatPercent));
-        widgets.Add(new VerticalSliderWidget("Pre-Delay", parameters.PreDelayManager, 0f, 200f, 10f, SliderCell(SliderCol2), FormatMs));
+        widgets.Add(new DecayKnobWidget("DECAY", parameters.SizeManager, 0f, 1f, 0.50f, new RectangleF(DecayCellLeft, ContentTop, DecayCellWidth, ContentBottom - ContentTop), DecayOuterRadius, FormatPercent));
+        widgets.Add(new KnobWidget("MIX", parameters.MixManager, 0f, 1f, 0.30f, new RectangleF(LeftCellLeft, MixCellTop, LeftCellWidth, LeftCellHeight), SmallKnobRadius, theme.MixPalette, FormatPercent, headline: true));
+        widgets.Add(new KnobWidget("PREDELAY", parameters.PreDelayManager, 0f, 200f, 10f, new RectangleF(LeftCellLeft, PreDelayCellTop, LeftCellWidth, LeftCellHeight), SmallKnobRadius, theme.MixPalette, FormatMs, headline: true));
 
-        widgets.Add(new KnobWidget("Width", parameters.WidthManager, 0f, 1f, 1.00f, Cell(MidCol, Row1Y), KnobRadius, FormatPercent));
-        widgets.Add(new KnobWidget("Diffusion", parameters.DiffusionManager, 0f, 1f, 0.75f, Cell(MidCol, Row2Y), KnobRadius, FormatPercent));
-        widgets.Add(new ToggleWidget("Freeze", parameters.FreezeManager, new RectangleF(FreezeColLeft, FreezeTop, CellWidth, FreezeHeight)));
+        widgets.Add(new KnobWidget("High", parameters.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, GroupKnobTop, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.DampingPalette, FormatPercent));
+        widgets.Add(new KnobWidget("Bass", parameters.BassManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, GroupRow2Top, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.DampingPalette, FormatBass));
 
-        modShapePill = new ModeWidget("ModShape", parameters.ModShapeManager, new RectangleF(FreezeColLeft, ShapePillTop, CellWidth, ShapePillHeight), ["SINE", "DRIFT"]);
-        widgets.Add(modShapePill);
+        widgets.Add(new KnobWidget("Diffuse", parameters.DiffusionManager, 0f, 1f, 0.75f, new RectangleF(ShapeBoxLeft, GroupKnobTop, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.ShapePalette, FormatPercent));
+        widgets.Add(new KnobWidget("Width", parameters.WidthManager, 0f, 1f, 1.00f, new RectangleF(ShapeBoxLeft, GroupRow2Top, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.ShapePalette, FormatPercent));
 
-        const float groupKnobTop = Row1Y + GroupTitleHeight;
-        widgets.Add(new KnobWidget("High", parameters.DampingManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatPercent));
-        widgets.Add(new KnobWidget("Bass", parameters.BassManager, 0f, 1f, 0.50f, new RectangleF(DampingBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatBass));
+        widgets.Add(new KnobWidget("HighCut", parameters.HighCutManager, 0f, 1f, 1.00f, new RectangleF(EqBoxLeft, GroupKnobTop, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.EqPalette, FormatHighCut));
+        widgets.Add(new KnobWidget("LowCut", parameters.LowCutManager, 0f, 1f, 0.00f, new RectangleF(EqBoxLeft, GroupRow2Top, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.EqPalette, FormatLowCut));
 
-        modDepthKnob = new KnobWidget("Depth", parameters.ModDepthManager, 0f, 1f, 0.20f, new RectangleF(ModBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModDepth);
-        modRateKnob = new KnobWidget("Rate", parameters.ModRateManager, 0f, 1f, 0.50f, new RectangleF(ModBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatModRate);
-        widgets.Add(modDepthKnob);
-        widgets.Add(modRateKnob);
-
-        widgets.Add(new KnobWidget("High Cut", parameters.HighCutManager, 0f, 1f, 1.00f, new RectangleF(EqBoxLeft, groupKnobTop, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatHighCut));
-        widgets.Add(new KnobWidget("Low Cut", parameters.LowCutManager, 0f, 1f, 0.00f, new RectangleF(EqBoxLeft, groupKnobTop + GroupKnobCellHeight, GroupBoxWidth, GroupKnobCellHeight), GroupKnobRadius, FormatLowCut));
+        widgets.Add(new KnobWidget("Rate", parameters.ModRateManager, 0f, 1f, 0.50f, new RectangleF(ModBoxLeft, GroupKnobTop, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.ModPalette, FormatModRate) { PlateOnly = true });
+        widgets.Add(new KnobWidget("Depth", parameters.ModDepthManager, 0f, 1f, 0.20f, new RectangleF(ModBoxLeft, GroupRow2Top, NarrowBoxWidth, GroupCellHeight), GroupKnobRadius, theme.ModPalette, FormatModDepth) { PlateOnly = true });
 
         modeManager = parameters.ModeManager;
-        widgets.Add(new ModeWidget("Mode", parameters.ModeManager, new RectangleF(FreezeColRight - 108f, 13f, 108f, 26f), ["PLATE", "FREEVERB"]));
+        modShapeManager = parameters.ModShapeManager;
+        widgets.Add(new BarSelectorWidget("ENGINE", parameters.ModeManager, new RectangleF(SideMargin, BarY, 240f, BarHeight), ["Plate", "Freeverb"]));
+        widgets.Add(new BarSelectorWidget("LFO", parameters.ModShapeManager, new RectangleF(LfoItemLeft, BarY, 150f, BarHeight), ["Sine", "Drift"]) { PlateOnly = true });
+        widgets.Add(new BarSelectorWidget("FREEZE", parameters.FreezeManager, new RectangleF(FreezeItemLeft, BarY, 150f, BarHeight), ["Off", "On"], emphasizeOn: true));
 
-        presetBar = new PresetBarWidget(parameters, new RectangleF(PresetFieldLeft, PresetFieldTop, PresetFieldWidth, PresetFieldHeight));
+        presetBar = new PresetBarWidget(parameters, new RectangleF(DampingBoxLeft, PresetStripTop, PresetStripWidth, PresetStripHeight));
+
+        lastFreeverbActive = FreeverbActive;
+        lastDriftActive = DriftActive;
 
         syncTimer.Start();
         Invalidate();
@@ -142,71 +166,47 @@ internal sealed class ReverbEditorControl : UserControl
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
 
-        using (var background = new LinearGradientBrush(ClientRectangle, theme.BackgroundTop, theme.BackgroundBottom, 90f))
-            g.FillRectangle(background, ClientRectangle);
+        g.FillRectangle(background, ClientRectangle);
+        g.FillRectangle(theme.TitleBrush, TitleX, TitleY + 2f, MarkWidth, MarkHeight);
+        if (titleSplitX < 0f)
+            titleSplitX = TitleTextX + g.MeasureString("EMPTY", theme.TitleLightFont, int.MaxValue, theme.TitleFormat).Width;
 
-        g.DrawString("EMPTYSPACE", theme.TitleFont, theme.TextBrightBrush, new PointF(SideMargin - 2f, 12f));
-        var titleSize = g.MeasureString("EMPTYSPACE", theme.TitleFont);
-        g.DrawString("reverb", theme.SubtitleFont, theme.TextDimBrush, new PointF(SideMargin - 4f + titleSize.Width, 19f));
+        g.DrawString("EMPTY", theme.TitleLightFont, theme.TitleDimBrush, new PointF(TitleTextX, TitleY), theme.TitleFormat);
+        g.DrawString("SPACE", theme.TitleFont, theme.TitleBrush, new PointF(titleSplitX, TitleY), theme.TitleFormat);
 
-        using (var divider = new Pen(theme.Divider, 1f))
+        for (var i = 0; i < InfoLines.Length; i++)
+            g.DrawString(InfoLines[i], theme.InfoFont, theme.InfoBrush, new PointF(EditorWidth - SideMargin + 2f, InfoTop + i * InfoLineHeight), theme.RightFormat);
+
+        var clip = g.ClipBounds;
+        foreach (var (title, card, path, palette) in sectionCards)
         {
-            g.DrawLine(divider, SideMargin, DividerY, EditorWidth - SideMargin, DividerY);
-            g.DrawLine(divider, SideMargin, BottomDividerY, EditorWidth - SideMargin, BottomDividerY);
+            g.FillPath(theme.CardBrush, path);
+
+            g.SetClip(path, CombineMode.Intersect);
+            g.FillRectangle(palette.Marker, card.Left, card.Top, card.Width, AccentRuleHeight);
+            g.SetClip(clip);
+
+            EditorDraw.DrawCentered(g, theme, title, theme.SectionFont, theme.TextBrightBrush, new RectangleF(card.Left, card.Top + AccentRuleHeight, card.Width, BoxTitleHeight - AccentRuleHeight));
         }
 
-        DrawGroupBox(g, "DAMPING", DampingBoxLeft);
-        DrawGroupBox(g, "MOD", ModBoxLeft);
-        DrawGroupBox(g, "EQ", EqBoxLeft);
-        EditorDraw.DrawCentered(g, "MOD SHAPE", theme.LabelFont, theme.TextDimBrush, new RectangleF(FreezeColLeft, ShapeCaptionTop, CellWidth, ShapeCaptionHeight));
-
-        using (var stripFormat = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
-            g.DrawString("PRESET", theme.LabelFont, theme.TextDimBrush, new RectangleF(SideMargin, BottomDividerY, PresetFieldLeft - SideMargin, EditorHeight - BottomDividerY), stripFormat);
-
+        var freeverb = FreeverbActive;
         foreach (var widget in widgets)
-            widget.Paint(g, theme);
+            widget.Paint(g, theme, freeverb, widget == active);
 
         presetBar?.Paint(g, theme);
 
-        if (FreeverbActive)
-        {
-            DimModGroup(g);
-            DimShapePill(g);
-        }
+        g.DrawString(freeverb ? FreeverbDescription : PlateDescription, theme.DescriptionFont, theme.TextBrightBrush, SideMargin, DescriptionLine1Y);
+        g.DrawString(DriftActive ? DriftDescription : SineDescription, theme.DescriptionFont, freeverb ? theme.TextDimBrush : theme.TextBrightBrush, SideMargin, DescriptionLine2Y);
 
         presetBar?.PaintOverlay(g, theme);
     }
 
-    private void DrawGroupBox(Graphics g, string title, float left)
+    private static (string, RectangleF, GraphicsPath, KnobPalette) Card(string title, float left, KnobPalette palette)
     {
-        var box = GroupBox(left);
-        using (var path = EditorDraw.RoundedRectangle(box, 10f))
-        {
-            using (var fill = new SolidBrush(Color.FromArgb(38, 0, 0, 0)))
-                g.FillPath(fill, path);
+        var bounds = new RectangleF(left, ContentTop, NarrowBoxWidth, ContentBottom - ContentTop);
 
-            using var border = new Pen(theme.KnobEdge, 1.4f);
-            g.DrawPath(border, path);
-        }
-
-        EditorDraw.DrawCentered(g, title, theme.LabelFont, theme.AccentBrush, new RectangleF(box.Left, box.Top + 6f, box.Width, 16f));
+        return (title, bounds, EditorDraw.RoundedRectangle(bounds, CardRadius), palette);
     }
-
-    private void DimModGroup(Graphics g)
-    {
-        using var path = EditorDraw.RoundedRectangle(GroupBox(ModBoxLeft), 10f);
-        using var scrim = new SolidBrush(Color.FromArgb(150, theme.BackgroundBottom));
-        g.FillPath(scrim, path);
-    }
-
-    private void DimShapePill(Graphics g)
-    {
-        using var path = EditorDraw.RoundedRectangle(new RectangleF(FreezeColLeft, ShapeCaptionTop, CellWidth, ShapePillTop + ShapePillHeight - ShapeCaptionTop), 10f);
-        using var scrim = new SolidBrush(Color.FromArgb(150, theme.BackgroundBottom));
-        g.FillPath(scrim, path);
-    }
-
-    private static RectangleF GroupBox(float left) => new(left, Row1Y, GroupBoxWidth, SliderBottom - Row1Y);
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
@@ -214,10 +214,11 @@ internal sealed class ReverbEditorControl : UserControl
         if (e.Button != MouseButtons.Left)
             return;
 
-        if (presetBar != null && presetBar.OnPress(e.Location))
+        if (presetBar != null && presetBar.OnPress(e.Location, e.Clicks))
         {
             active = null;
             Invalidate();
+
             return;
         }
 
@@ -239,26 +240,35 @@ internal sealed class ReverbEditorControl : UserControl
         if (active == null || e.Button != MouseButtons.Left)
             return;
 
-        if (!IsInteractive(active))
+        if (active.IsGated(FreeverbActive))
         {
             active = null;
             return;
         }
 
         active.OnDrag(e.Y - dragStartY, (ModifierKeys & Keys.Shift) == Keys.Shift);
-        Invalidate();
+        InvalidateWidget(active.HitBounds);
     }
 
     protected override void OnMouseUp(MouseEventArgs e)
     {
         base.OnMouseUp(e);
+        if (e.Button != MouseButtons.Left)
+            return;
+
+        var released = active;
         active = null;
+        if (released != null)
+            InvalidateWidget(released.HitBounds);
     }
 
     protected override void OnMouseDoubleClick(MouseEventArgs e)
     {
         base.OnMouseDoubleClick(e);
-        if (presetBar != null && presetBar.OnDoublePress(e.Location))
+        if (e.Button != MouseButtons.Left)
+            return;
+
+        if (presetBar != null && presetBar.OnDoublePress())
         {
             Invalidate();
             return;
@@ -283,52 +293,80 @@ internal sealed class ReverbEditorControl : UserControl
             return;
 
         widget.OnWheel(e.Delta / 120, (ModifierKeys & Keys.Shift) == Keys.Shift);
-        Invalidate();
+        InvalidateWidget(widget.HitBounds);
     }
 
     private void OnSyncTick(object? sender, EventArgs e)
     {
-        var changed = false;
+        var now = Environment.TickCount64;
         foreach (var widget in widgets)
-            if (widget != active)
-                changed |= widget.Sync();
+        {
+            var changed = widget != active && widget.Sync();
+            if (widget.Animate(now) || changed)
+                InvalidateWidget(widget.HitBounds);
+        }
 
-        if (presetBar != null)
-            changed |= presetBar.Sync();
+        if (presetBar != null && presetBar.Sync())
+            InvalidateWidget(presetBar.NameBounds);
 
-        if (changed)
-            Invalidate();
+        if (FreeverbActive == lastFreeverbActive && DriftActive == lastDriftActive)
+            return;
+
+        lastFreeverbActive = FreeverbActive;
+        lastDriftActive = DriftActive;
+        Invalidate();
+    }
+
+    private void InvalidateWidget(RectangleF bounds)
+    {
+        var region = Rectangle.Ceiling(bounds);
+        region.Inflate(2, 2);
+
+        Invalidate(region);
     }
 
     private Widget? Find(Point point)
     {
         PointF p = point;
+        var freeverb = FreeverbActive;
         for (var i = 0; i < widgets.Count; i++)
-            if (IsInteractive(widgets[i]) && widgets[i].HitTest(p))
+            if (widgets[i].HitTest(p, freeverb))
                 return widgets[i];
 
         return null;
     }
 
-    private static RectangleF Cell(float x, float y) => new(x, y, CellWidth, CellHeight);
+    /// <summary>
+    /// The panel's version comes from the assembly the csproj's &lt;Version&gt; stamps, so the editor
+    /// cannot print a number that has drifted from the build it ships in.
+    /// </summary>
+    private static string ReadVersion()
+    {
+        var assembly = typeof(ReverbEditorControl).Assembly;
+        var informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        if (string.IsNullOrEmpty(informational))
+            return assembly.GetName().Version?.ToString(3) ?? "0.0.0";
 
-    private static RectangleF SliderCell(float x) => new(x, Row1Y, SliderWidth, SliderBottom - Row1Y);
+        var plus = informational.IndexOf('+');
 
-    private static string FormatPercent(float raw) => $"{(int)MathF.Round(raw * 100f)}%";
+        return plus < 0 ? informational : informational[..plus];
+    }
 
-    private static string FormatMs(float raw) => $"{(int)MathF.Round(raw)} ms";
+    private static string FormatPercent(float raw) => FormattableString.Invariant($"{raw * 100f:0.0} %");
 
-    private static string FormatBass(float raw) => $"{MathF.Pow(4f, 2f * raw - 1f):0.00}x";
+    private static string FormatMs(float raw) => FormatInteger(raw, " ms");
 
-    private static string FormatModDepth(float raw) => $"{raw * 2f:0.00} ms";
+    private static string FormatBass(float raw) => FormattableString.Invariant($"{MathF.Pow(4f, 2f * raw - 1f):0.00} X");
 
-    private static string FormatModRate(float raw) => $"{MathF.Pow(10f, 2f * raw - 1f):0.00} Hz";
+    private static string FormatModDepth(float raw) => FormattableString.Invariant($"{raw * 2f:0.00} ms");
 
-    private static string FormatHighCut(float raw) => raw >= 1f ? "Off" : FormatHz(1000f * MathF.Pow(20f, raw));
+    private static string FormatModRate(float raw) => FormattableString.Invariant($"{MathF.Pow(10f, 2f * raw - 1f):0.00} Hz");
 
-    private static string FormatLowCut(float raw) => raw <= 0f ? "Off" : FormatHz(20f * MathF.Pow(50f, raw));
+    private static string FormatHighCut(float raw) => raw >= 1f ? "Off" : FormatInteger(1000f * MathF.Pow(20f, raw), " Hz");
 
-    private static string FormatHz(float hz) => $"{(int)MathF.Round(hz)} Hz";
+    private static string FormatLowCut(float raw) => raw <= 0f ? "Off" : FormatInteger(20f * MathF.Pow(50f, raw), " Hz");
+
+    private static string FormatInteger(float value, string unit) => FormattableString.Invariant($"{(int)MathF.Round(value)}{unit}");
 
     protected override void Dispose(bool disposing)
     {
@@ -336,6 +374,10 @@ internal sealed class ReverbEditorControl : UserControl
         {
             syncTimer.Stop();
             syncTimer.Dispose();
+            background.Dispose();
+            foreach (var card in sectionCards)
+                card.Path.Dispose();
+
             theme.Dispose();
         }
 

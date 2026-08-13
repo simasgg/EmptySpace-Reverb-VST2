@@ -7,9 +7,14 @@ namespace EmptySpace.Plugin.Editor;
 /// live value from <see cref="VstParameterManager.CurrentValue"/> (in the parameter's raw units) and
 /// writes user edits back through <see cref="VstParameterManager.ActiveParameter"/>, which updates
 /// the value and notifies the host (so automation records and the generic panel stays in sync).
+/// Controls the Freeverb engine ignores set <see cref="PlateOnly"/>; the base class then draws the
+/// scrim and refuses the hit-test from that one flag, so a widget can never look dimmed while it
+/// still drags (or stay lit while inert).
 /// </summary>
 internal abstract class Widget(string name, VstParameterManager manager, float min, float max, float defaultValue, RectangleF bounds)
 {
+    private const float ScrimRadius = 8f;
+
     protected string Name { get; } = name;
     private VstParameterManager Manager { get; } = manager;
     protected RectangleF Bounds { get; } = bounds;
@@ -17,6 +22,8 @@ internal abstract class Widget(string name, VstParameterManager manager, float m
     private float Min { get; } = min;
     private float Max { get; } = max;
     private float DefaultValue { get; } = defaultValue;
+    public bool PlateOnly { get; init; }
+    public virtual RectangleF HitBounds => Bounds;
 
     protected float RawValue { get; set; } = manager.CurrentValue;
 
@@ -33,9 +40,26 @@ internal abstract class Widget(string name, VstParameterManager manager, float m
         return true;
     }
 
-    public bool HitTest(PointF point) => Bounds.Contains(point);
+    public virtual bool Animate(long nowMs) => false;
 
-    public abstract void Paint(Graphics g, EditorTheme theme);
+    public bool HitTest(PointF point, bool freeverbActive) => !IsGated(freeverbActive) && HitBounds.Contains(point);
+
+    public bool IsGated(bool freeverbActive) => PlateOnly && freeverbActive;
+
+    protected bool Pressed { get; private set; }
+
+    public void Paint(Graphics g, EditorTheme theme, bool freeverbActive, bool pressed)
+    {
+        Pressed = pressed;
+        OnPaint(g, theme);
+        if (!IsGated(freeverbActive))
+            return;
+
+        using var path = EditorDraw.RoundedRectangle(HitBounds, ScrimRadius);
+        g.FillPath(theme.ScrimBrush, path);
+    }
+
+    protected abstract void OnPaint(Graphics g, EditorTheme theme);
 
     public virtual void OnPress(PointF point) { }
 

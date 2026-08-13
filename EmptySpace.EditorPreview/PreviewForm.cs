@@ -18,7 +18,7 @@ internal sealed class PreviewForm : Form
         this.editor = editor;
         this.autoCloseMs = autoCloseMs;
 
-        Text = "EmptySpace — Editor Preview (not a DAW)";
+        Text = "EmptySpace";
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;

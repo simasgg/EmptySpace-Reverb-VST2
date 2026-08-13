@@ -115,13 +115,13 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
         var bass = parameters.BassManager.CurrentValue;
         var width = parameters.WidthManager.CurrentValue;
         var preDelay = parameters.PreDelayManager.CurrentValue;
-        var freeze = parameters.FreezeManager.CurrentValue >= 0.5f;
+        var freeze = ReverbParameters.SwitchOn(parameters.FreezeManager.CurrentValue);
         var modDepth = parameters.ModDepthManager.CurrentValue;
         var modRate = parameters.ModRateManager.CurrentValue;
         var highCut = parameters.HighCutManager.CurrentValue;
         var lowCut = parameters.LowCutManager.CurrentValue;
         var diffusion = parameters.DiffusionManager.CurrentValue;
-        var modDrift = parameters.ModShapeManager.CurrentValue >= 0.5f;
+        var modDrift = ReverbParameters.SwitchOn(parameters.ModShapeManager.CurrentValue);
 
         if (mix != lastMix)
         {
@@ -215,7 +215,7 @@ internal sealed class AudioProcessor(ReverbParameters parameters) : VstPluginAud
         }
 
         // Mode: 0 = Plate -> crossfade to 1, 1 = Freeverb -> crossfade to 0
-        modeMixTarget = parameters.ModeManager.CurrentValue < 0.5f ? 1f : 0f;
+        modeMixTarget = ReverbParameters.SwitchOn(parameters.ModeManager.CurrentValue) ? 0f : 1f;
     }
 
     private void EnsureCapacity(int count)

@@ -49,6 +49,10 @@ internal sealed class ReverbParameters
     public VstParameterManager DiffusionManager { get; }
     public VstParameterManager ModShapeManager { get; }
 
+    public static bool SwitchOn(float raw) => raw >= 0.5f;
+
+    public static int SwitchIndex(float raw, int count) => Math.Clamp((int)MathF.Floor(raw + 0.5f), 0, count - 1);
+
     private static VstParameterManager AddNormalized(VstParameterInfoCollection infos, VstParameterCategory category, string name, string label, string shortLabel, float defaultValue)
     {
         var info = new VstParameterInfo

@@ -11,8 +11,9 @@
          Microsoft.WindowsDesktop.App framework the VST.NET editor helpers rely on. -->
     <UseWindowsForms>true</UseWindowsForms>
 
-    <!-- Plugin metadata (some hosts surface these). -->
-    <Version>0.1.0</Version>
+    <!-- Plugin metadata (some hosts surface these). The editor's info block reads this back off the
+         assembly, so this is the single place the displayed version is set. -->
+    <Version>1.1.0</Version>
     <Authors>EmptySpace</Authors>
     <Company>EmptySpace</Company>
     <Product>EmptySpace</Product>
