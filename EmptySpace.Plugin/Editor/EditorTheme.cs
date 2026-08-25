@@ -12,7 +12,6 @@ namespace EmptySpace.Plugin.Editor;
 /// </summary>
 internal sealed class EditorTheme : IDisposable
 {
-    // Panel and the flat cards laid on it — neutral, faintly cool greys over near-black.
     public Color BackgroundTop { get; } = Color.FromArgb(0x18, 0x18, 0x1B);
     public Color BackgroundBottom { get; } = Color.FromArgb(0x0A, 0x0A, 0x0C);
     private Color CardFill { get; } = Color.FromArgb(0x16, 0x16, 0x19);
@@ -143,8 +142,6 @@ internal sealed class EditorTheme : IDisposable
             Trimming = StringTrimming.EllipsisCharacter
         };
 
-        // GenericTypographic hands out a fresh native format per access, so take one, copy what we
-        // need from it and dispose it — copying the property expression itself leaks the source.
         using var typographic = StringFormat.GenericTypographic;
         BarFormat = new StringFormat(typographic)
         {

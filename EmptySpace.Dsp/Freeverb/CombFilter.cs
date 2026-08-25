@@ -12,7 +12,7 @@ namespace EmptySpace.Dsp.Freeverb;
 /// </summary>
 internal sealed class CombFilter
 {
-    private float[] buffer = Array.Empty<float>();
+    private float[] buffer = [];
     private int index;
     private float filterStore;
     private float bassStore;

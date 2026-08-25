@@ -500,3 +500,9 @@ emptyspace_*.wav
 # repeated here so it travels with the repo for anyone who clones it.)
 .claude/settings.local.json
 .claude/*.tmp.*
+
+# Release artifacts (build-release.ps1): the installer + portable zip, and the cached
+# Microsoft redistributables it bundles. Both are large binaries - published to GitHub
+# Releases, never committed.
+/dist/
+/installer/redist/

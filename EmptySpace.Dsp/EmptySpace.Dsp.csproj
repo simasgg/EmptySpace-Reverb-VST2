@@ -7,7 +7,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- Let the test project reach internal DSP units (PreDelayLine, comb/all-pass) directly. -->
     <InternalsVisibleTo Include="EmptySpace.Tests" />
   </ItemGroup>
 

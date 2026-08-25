@@ -147,10 +147,6 @@ public class ModShapeTests
     [Fact]
     public void Plate_Steady_Drift_Has_No_Steps()
     {
-        // At rate 1.0 (10 Hz) the wander draws a new S&H target every 4410 samples; the ramp must
-        // hand off between targets without a step, so the drift render's largest sample-to-sample
-        // jump stays in the sine's class at identical depth/rate (measured ~1.2x; a draw that lands
-        // one sample off the phase wrap spikes the tap and measures ~3.3x).
         var sine = MakePlate(modDepth: 1f, modRate: 1f, modDrift: false);
         var drift = MakePlate(modDepth: 1f, modRate: 1f, modDrift: true);
 

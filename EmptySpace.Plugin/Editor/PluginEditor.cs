@@ -17,7 +17,6 @@ internal sealed class PluginEditor(ReverbParameters parameters) : IVstPluginEdit
     private readonly WinFormsControlWrapper<ReverbEditorControl> wrapper = new();
     private readonly ReverbParameters parameters = parameters ?? throw new ArgumentNullException(nameof(parameters));
 
-    /// <summary>Fixed editor size; the host reads this to size the plugin window before opening.</summary>
     public Rectangle Bounds => new(0, 0, ReverbEditorControl.EditorWidth, ReverbEditorControl.EditorHeight);
 
     public VstKnobMode KnobMode { get; set; } = VstKnobMode.LinearMode;
