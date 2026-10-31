@@ -1,29 +1,51 @@
 ; EmptySpace - Inno Setup script for the end-user installer.
 ;
-; Produces a single offline .exe that installs the VST2 plugin into FL Studio's default
-; VST2 folder and silently installs the two prerequisites if they are missing:
+; One offline .exe that installs, as the user picks:
 ;
-;   * .NET 10 Desktop Runtime (x64) - the plugin is framework-dependent
-;     (deploy\EmptySpace.Plugin.runtimeconfig.json asks for Microsoft.WindowsDesktop.App 10.x).
-;     A self-contained/app-local runtime is NOT an option: ijwhost calls
-;     hostfxr_initialize_for_runtime_config, which rejects self-contained configs with
-;     "Initialization for self-contained components is not supported" (0x80008093), and
-;     nethost resolves hostfxr from HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64 -
-;     i.e. a machine-wide install is required. Verified empirically, 2026-08-25.
-;   * Visual C++ 2015-2022 Redistributable (x64) - EmptySpace.Plugin.dll (VST.NET's native
-;     bridge) imports VCRUNTIME140.dll.
+;   * the VST3 plugin                   -> {commoncf64}\VST3\EmptySpace.vst3, the folder every VST3
+;                                          host scans (FL Studio included)
+;   * the VST2 plugin                   -> {commoncf64}\VST2\EmptySpace, a folder FL Studio scans by
+;                                          default
+;   * the licences and the uninstaller  -> {commonpf64}\EmptySpace
 ;
-; Build it with build-release.ps1 in the repository root, which passes the defines below.
+; Both plugins are ticked by default: projects saved with EmptySpace 1.1 use the VST2, and the two
+; formats are separate plugins to a host (projects do not migrate between them). The same AppId as
+; 1.1 makes this an in-place upgrade; 1.1 kept its uninstaller inside the VST2 folder, so that copy
+; is deleted (the new one lives in {app}).
+;
+; and silently installs what is missing of the two prerequisites (both embedded, so no internet is
+; needed at install time):
+;
+;   * .NET 10 Desktop Runtime (x64) - both plugins are framework-dependent. A self-contained or
+;     app-local runtime is NOT an option: VST.NET's ijwhost calls hostfxr_initialize_for_runtime_config,
+;     which rejects self-contained configs (0x80008093), and both it and NPlug's VST3 proxy find
+;     hostfxr through the machine-wide install registered under
+;     HKLM\SOFTWARE\dotnet\Setup\InstalledVersions\x64. Verified empirically, 2026-08-25.
+;   * Visual C++ v14 Redistributable (x64) - only for the VST2 plugin: VST.NET's native bridge imports
+;     VCRUNTIME140.dll and is linked with a recent toolset, so the installed runtime must be at least
+;     the bundled redistributable's version (which the compiler reads from the file). NPlug's VST3
+;     proxy is statically linked and needs nothing.
+;
+; Build it with build-release.ps1 in the repository root, which passes the defines below
+; (IncludeVst2 unless -NoVst2). Two more exist for testing: Sandbox=<folder> installs everything
+; under that folder without elevation and with an AppId of its own, so it never meets a real
+; installation; ForcePrerequisites runs the redistributable installers even when present.
 
 #define AppName       "EmptySpace"
 #define AppPublisher  "EmptySpace"
-#define AppUrl        "https://github.com/simasgg/EmptySpace-Reverb-VST2"
+#define AppUrl        "https://github.com/simasgg/EmptySpace"
 
 #ifndef AppVersion
-  #define AppVersion  "1.1.0"
+  #define AppVersion  "1.2.0"
 #endif
-#ifndef DeployDir
-  #define DeployDir   "..\EmptySpace.Plugin\bin\x64\Release\net10.0-windows\deploy"
+#ifndef Vst3Bundle
+  #define Vst3Bundle  "..\EmptySpace.Vst3\bin\x64\Release\net10.0-windows\deploy\EmptySpace.vst3"
+#endif
+#ifndef Vst2Dir
+  #define Vst2Dir     "..\EmptySpace.Vst2\bin\x64\Release\net10.0-windows\deploy"
+#endif
+#ifndef LicensesDir
+  #define LicensesDir "licenses"
 #endif
 #ifndef RedistDir
   #define RedistDir   "redist"
@@ -35,8 +57,32 @@
 #define DotNetExe     "windowsdesktop-runtime-win-x64.exe"
 #define VcRedistExe   "VC_redist.x64.exe"
 
+#ifdef IncludeVst2
+  #if Pos(":", RedistDir) == 0
+    #define VcRedistPath AddBackslash(SourcePath) + RedistDir + "\" + VcRedistExe
+  #else
+    #define VcRedistPath AddBackslash(RedistDir) + VcRedistExe
+  #endif
+  #define VcRedistVersion GetVersionNumbersString(VcRedistPath)
+  #if VcRedistVersion == ""
+    #error The bundled Visual C++ redistributable has no version number: check RedistDir.
+  #endif
+#endif
+
+#ifdef Sandbox
+  #define ProgramRoot Sandbox + "\Program Files"
+  #define CommonRoot  Sandbox + "\Common Files"
+#else
+  #define ProgramRoot "{commonpf64}"
+  #define CommonRoot  "{commoncf64}"
+#endif
+
 [Setup]
+#ifdef Sandbox
+AppId={{2EC8EF9F-C4CE-4A94-B8FD-8A98217AF018}
+#else
 AppId={{8F3C4E21-9B7A-4D5E-A6C2-7E1F0B93D4A8}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
@@ -45,22 +91,29 @@ AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}
 AppUpdatesURL={#AppUrl}/releases
 VersionInfoVersion={#AppVersion}
-VersionInfoDescription={#AppName} reverb - VST2 plugin installer
+VersionInfoDescription={#AppName} reverb - VST3 and VST2 plugin installer
 
-; FL Studio scans this folder by default, so the plugin is found without adding a search path.
-DefaultDirName={commoncf64}\VST2\{#AppName}
-UsePreviousAppDir=yes
+; {app} only holds the licences and the uninstaller; the plugins go to the fixed folders hosts scan.
+; Not the previous folder: 1.1 used the VST2 folder itself as {app}.
+DefaultDirName={#ProgramRoot}\{#AppName}
+UsePreviousAppDir=no
+DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=no
 AllowNoIcons=yes
 
-; Program Files + the prerequisite installers both need elevation.
+; Program Files, Common Files and the prerequisite installers all need elevation.
+#ifdef Sandbox
+PrivilegesRequired=lowest
+CreateUninstallRegKey=no
+#else
 PrivilegesRequired=admin
+#endif
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 
-; Offer to close a DAW that has the plugin DLL locked, instead of failing with "file in use".
+; Offer to close a DAW that has a plugin file locked, instead of failing with "file in use".
 CloseApplications=yes
 RestartApplications=no
 
@@ -70,27 +123,75 @@ OutputBaseFilename={#AppName}-{#AppVersion}-Setup
 Compression=lzma2/max
 SolidCompression=no
 WizardStyle=modern
-UninstallDisplayName={#AppName} {#AppVersion} (VST2)
+UninstallDisplayName={#AppName} {#AppVersion}
 SetupLogging=yes
+#ifdef SignTool
+SignTool={#SignTool}
+SignedUninstaller=yes
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-WelcomeLabel2=This will install [name/ver] on your computer.%n%nEmptySpace is a reverb effect for FL Studio and other 64-bit VST2 hosts. Anything else it needs (the Microsoft .NET 10 Desktop Runtime and the Visual C++ runtime) is installed automatically - you do not need to download anything else.%n%nPlease close FL Studio before continuing.
-FinishedLabel=EmptySpace has been installed.%n%nTo use it in FL Studio:%n%n     1.  Open FL Studio.%n     2.  Go to  Options  >  Manage plugins.%n     3.  Click  "Find installed plugins"  and wait for the scan to finish.%n     4.  EmptySpace now appears under  Effects  - drag it onto a mixer track.
-FinishedLabelNoIcons=EmptySpace has been installed.%n%nTo use it in FL Studio:%n%n     1.  Open FL Studio.%n     2.  Go to  Options  >  Manage plugins.%n     3.  Click  "Find installed plugins"  and wait for the scan to finish.%n     4.  EmptySpace now appears under  Effects  - drag it onto a mixer track.
+WelcomeLabel2=This will install [name/ver] on your computer.%n%nEmptySpace is a reverb effect for FL Studio and any other 64-bit VST3 or VST2 host. Anything else it needs (the Microsoft .NET 10 Desktop Runtime, and for the VST2 plugin the Visual C++ runtime) is installed automatically - you do not need to download anything else.%n%nPlease close FL Studio before continuing.
+FinishedLabel=EmptySpace has been installed.%n%nTo use it in FL Studio:%n%n     1.  Open FL Studio.%n     2.  Go to  Options  >  Manage plugins.%n     3.  Click  "Find installed plugins"  and wait for the scan to finish.%n     4.  EmptySpace now appears under  Effects  - drag it onto a mixer track.%n%nUse the VST3 for new projects; projects made with EmptySpace 1.1 keep using the VST2.
+FinishedLabelNoIcons=EmptySpace has been installed.%n%nTo use it in FL Studio:%n%n     1.  Open FL Studio.%n     2.  Go to  Options  >  Manage plugins.%n     3.  Click  "Find installed plugins"  and wait for the scan to finish.%n     4.  EmptySpace now appears under  Effects  - drag it onto a mixer track.%n%nUse the VST3 for new projects; projects made with EmptySpace 1.1 keep using the VST2.
+
+[Types]
+#ifdef IncludeVst2
+Name: "full"; Description: "VST3 and VST2 (recommended)"
+#endif
+Name: "vst3"; Description: "VST3 only"
+Name: "custom"; Description: "Custom"; Flags: iscustom
+
+[Components]
+#ifdef IncludeVst2
+Name: "vst3"; Description: "VST3 plugin - FL Studio and any VST3 host"; Types: full vst3 custom
+Name: "vst2"; Description: "VST2 plugin - projects made with EmptySpace 1.1, hosts without VST3"; Types: full custom
+#else
+Name: "vst3"; Description: "VST3 plugin - FL Studio and any VST3 host"; Types: vst3 custom
+#endif
+
+[InstallDelete]
+; 1.1 kept its uninstaller inside the VST2 folder (that was its {app}); from 1.2 it lives in {app}.
+Type: files; Name: "{#CommonRoot}\VST2\{#AppName}\unins000.exe"
+Type: files; Name: "{#CommonRoot}\VST2\{#AppName}\unins000.dat"
+#ifdef IncludeVst2
+; Unticking the VST2 plugin on an upgrade removes the copy an earlier release put there.
+Type: filesandordirs; Name: "{#CommonRoot}\VST2\{#AppName}"; Components: not vst2
+#else
+Type: filesandordirs; Name: "{#CommonRoot}\VST2\{#AppName}"
+#endif
 
 [Files]
-; The plugin itself. Keep the whole deploy folder together - the host needs all of it.
-Source: "{#DeployDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; \
+; The VST3 bundle: NPlug's proxy (EmptySpace.vst3), the assemblies and the runtimeconfig. Keep the
+; whole bundle together - the proxy loads everything next to it.
+Source: "{#Vst3Bundle}\*"; DestDir: "{#CommonRoot}\VST3\{#AppName}.vst3"; Components: vst3; Excludes: "*.pdb"; \
     Flags: ignoreversion recursesubdirs createallsubdirs
 
+#ifdef IncludeVst2
+; The VST2 deploy folder: the native bridge (EmptySpace.Plugin.dll, the file a host loads) and
+; everything it boots. Same folder and file names as 1.1, so FL Studio keeps finding it.
+Source: "{#Vst2Dir}\*"; DestDir: "{#CommonRoot}\VST2\{#AppName}"; Components: vst2; Excludes: "*.pdb"; \
+    Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
+
+Source: "{#LicensesDir}\*"; DestDir: "{app}\Licenses"; Flags: ignoreversion
+
 ; Prerequisites: embedded, extracted to {tmp} only when actually missing.
+Source: "{#RedistDir}\{#DotNetExe}"; Flags: dontcopy noencryption nocompression
+#ifdef IncludeVst2
 Source: "{#RedistDir}\{#VcRedistExe}"; Flags: dontcopy noencryption nocompression
-Source: "{#RedistDir}\{#DotNetExe}";   Flags: dontcopy noencryption nocompression
+#endif
 
 [UninstallDelete]
+Type: dirifempty; Name: "{#CommonRoot}\VST3\{#AppName}.vst3\Contents\x86_64-win"
+Type: dirifempty; Name: "{#CommonRoot}\VST3\{#AppName}.vst3\Contents"
+Type: dirifempty; Name: "{#CommonRoot}\VST3\{#AppName}.vst3"
+#ifdef IncludeVst2
+Type: dirifempty; Name: "{#CommonRoot}\VST2\{#AppName}"
+#endif
 Type: dirifempty; Name: "{app}"
 
 [Code]
@@ -100,28 +201,19 @@ const
 
 { ---- prerequisite detection ------------------------------------------------------------ }
 
-{ True when a Microsoft.WindowsDesktop.App 10.x shared framework is present machine-wide.
-  Mirrors what hostfxr does: read the registered install location, then look for the
-  framework folder under it. }
-function IsDotNetDesktop10Installed(): Boolean;
+{ True when a released Microsoft.WindowsDesktop.App 10.x shared framework is under the given
+  root. A prerelease one (10.0.0-rc.2...) does not count: hostfxr does not roll a release's
+  request forward onto a prerelease runtime. }
+function HasDesktopRuntime10(installRoot: String): Boolean;
 var
-  installRoot: String;
   frameworkDir: String;
   findRec: TFindRec;
 begin
   Result := False;
-
-  if not RegQueryStringValue(HKLM64, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64',
-                             'InstallLocation', installRoot) then
-    installRoot := ExpandConstant('{commonpf64}\dotnet\');
-
   if installRoot = '' then
     exit;
 
-  if Copy(installRoot, Length(installRoot), 1) <> '\' then
-    installRoot := installRoot + '\';
-
-  frameworkDir := installRoot + 'shared\Microsoft.WindowsDesktop.App';
+  frameworkDir := AddBackslash(installRoot) + 'shared\Microsoft.WindowsDesktop.App';
   if not DirExists(frameworkDir) then
     exit;
 
@@ -129,7 +221,7 @@ begin
   begin
     try
       repeat
-        if (findRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+        if ((findRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and (Pos('-', findRec.Name) = 0) then
         begin
           Result := True;
           exit;
@@ -141,31 +233,75 @@ begin
   end;
 end;
 
-{ True when the VC++ 2015-2022 x64 runtime is present. Checks the registry key the
-  redistributable writes, in both views, and falls back to the DLL in System32. }
-function IsVcRedistInstalled(): Boolean;
+{ Mirrors what hostfxr does: the install location registered in the 32-bit registry view (the
+  .NET installer writes it there, under WOW6432Node), the 64-bit view as a fallback, then the
+  default folder. }
+function IsDotNetDesktop10Installed(): Boolean;
 var
-  installed: Cardinal;
+  installRoot: String;
 begin
   Result := False;
+  if RegQueryStringValue(HKLM32, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', installRoot) then
+    Result := HasDesktopRuntime10(installRoot);
+  if not Result and RegQueryStringValue(HKLM64, 'SOFTWARE\dotnet\Setup\InstalledVersions\x64', 'InstallLocation', installRoot) then
+    Result := HasDesktopRuntime10(installRoot);
+  if not Result then
+    Result := HasDesktopRuntime10(ExpandConstant('{commonpf64}\dotnet'));
+end;
 
-  if RegQueryDWordValue(HKLM64, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64',
-                        'Installed', installed) then
-    if installed = 1 then
-    begin
-      Result := True;
-      exit;
-    end;
+{ The installed VC++ v14 x64 runtime's version, from the key its redistributable writes (in the
+  given registry view); False when there is none. }
+function InstalledVcRuntime(rootKey: Integer; var version: Int64): Boolean;
+var
+  installed, major, minor, build, rebuild: Cardinal;
+  key: String;
+begin
+  Result := False;
+  key := 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64';
+  if not RegQueryDWordValue(rootKey, key, 'Installed', installed) then
+    exit;
+  if installed <> 1 then
+    exit;
+  if not RegQueryDWordValue(rootKey, key, 'Major', major) then
+    exit;
+  if not RegQueryDWordValue(rootKey, key, 'Minor', minor) then
+    exit;
+  if not RegQueryDWordValue(rootKey, key, 'Bld', build) then
+    exit;
+  if not RegQueryDWordValue(rootKey, key, 'Rbld', rebuild) then
+    rebuild := 0;
 
-  if RegQueryDWordValue(HKLM32, 'SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64',
-                        'Installed', installed) then
-    if installed = 1 then
-    begin
-      Result := True;
-      exit;
-    end;
+  version := PackVersionComponents(major, minor, build, rebuild);
+  Result := True;
+end;
 
-  Result := FileExists(ExpandConstant('{sys}\vcruntime140.dll'));
+{ True when the installed VC++ v14 x64 runtime is at least the bundled redistributable's
+  version (an older 14.x runtime, or a bare vcruntime140.dll another program dropped in System32,
+  is not enough for VST.NET's bridge). }
+function IsVcRedistInstalled(): Boolean;
+var
+  installed, bundled: Int64;
+begin
+  Result := False;
+#ifdef IncludeVst2
+  if not StrToVersion('{#VcRedistVersion}', bundled) then
+    exit;
+
+  if InstalledVcRuntime(HKLM32, installed) or InstalledVcRuntime(HKLM64, installed) then
+  begin
+    Log('EmptySpace: VC++ x64 runtime ' + VersionToStr(installed) + ', bundled {#VcRedistVersion}');
+    Result := ComparePackedVersion(installed, bundled) >= 0;
+  end;
+#endif
+end;
+
+function NeedsVcRedist(): Boolean;
+begin
+#ifdef IncludeVst2
+  Result := WizardIsComponentSelected('vst2');
+#else
+  Result := False;
+#endif
 end;
 
 { ---- prerequisite installation ---------------------------------------------------------- }
@@ -201,6 +337,7 @@ begin
     exit;
   end;
 
+  Log('EmptySpace: ' + fileName + ' exited with ' + IntToStr(resultCode));
   if (resultCode <> 0) and (resultCode <> ERROR_SUCCESS_REBOOT_REQUIRED) and
      (resultCode <> ERROR_NEWER_VERSION_INSTALLED) then
     Result := displayName + ' could not be installed (error code ' +
@@ -227,14 +364,20 @@ begin
     the user's %TEMP%\Setup Log*.txt without them having to check anything by hand. }
   hasVcRedist := IsVcRedistInstalled();
   hasDotNet := IsDotNetDesktop10Installed();
-  Log('EmptySpace: prerequisites - VC++ x64 runtime: ' + YesNo(hasVcRedist) +
-      ', .NET 10 Desktop Runtime: ' + YesNo(hasDotNet));
+#ifdef ForcePrerequisites
+  hasVcRedist := False;
+  hasDotNet := False;
+#endif
+  Log('EmptySpace: prerequisites - .NET 10 Desktop Runtime: ' + YesNo(hasDotNet) +
+      ', VC++ x64 runtime: ' + YesNo(hasVcRedist) + ' (needed: ' + YesNo(NeedsVcRedist()) + ')');
 
-  if not hasVcRedist then
+  if NeedsVcRedist() and not hasVcRedist then
   begin
+#ifdef IncludeVst2
     Result := RunRedist('{#VcRedistExe}', 'the Microsoft Visual C++ runtime');
     if Result <> '' then
       exit;
+#endif
   end;
 
   if not hasDotNet then

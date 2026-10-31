@@ -1,19 +1,19 @@
-using Jacobi.Vst.Plugin.Framework;
+using EmptySpace.Ui.Hosting;
 
 namespace EmptySpace.EditorPreview;
 
 /// <summary>
 /// A borderless-ish host window sized to the editor. On show it hands its window handle to the editor
-/// (<see cref="IVstPluginEditor.Open"/>), which reparents the WinForms control into it — the same call
-/// a DAW makes. Closing the window closes the editor.
+/// (<see cref="PluginEditorHost.Open"/>), which reparents the panel into it — the same call a DAW's
+/// plugin wrapper makes. Closing the window closes the editor.
 /// </summary>
 internal sealed class PreviewForm : Form
 {
-    private readonly IVstPluginEditor editor;
+    private readonly PluginEditorHost editor;
     private readonly int autoCloseMs;
     private bool opened;
 
-    public PreviewForm(IVstPluginEditor editor, int autoCloseMs = 0)
+    public PreviewForm(PluginEditorHost editor, int autoCloseMs = 0)
     {
         this.editor = editor;
         this.autoCloseMs = autoCloseMs;
@@ -22,7 +22,7 @@ internal sealed class PreviewForm : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(editor.Bounds.Width, editor.Bounds.Height);
+        ClientSize = PluginEditorHost.PanelSize;
     }
 
     protected override void OnShown(EventArgs e)
@@ -38,7 +38,12 @@ internal sealed class PreviewForm : Form
         if (autoCloseMs > 0)
         {
             var timer = new System.Windows.Forms.Timer { Interval = autoCloseMs };
-            timer.Tick += (_, _) => { timer.Stop(); timer.Dispose(); Close(); };
+            timer.Tick += (_, _) =>
+            {
+                timer.Stop();
+                timer.Dispose();
+                Close();
+            };
             timer.Start();
         }
     }

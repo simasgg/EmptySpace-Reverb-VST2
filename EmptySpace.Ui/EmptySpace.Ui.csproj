@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The owner-drawn WinForms editor, shared by the VST2 and VST3 plugins and the EditorPreview.
+         It sees parameters only through IEditorParameters, so it references neither VST.NET nor
+         NPlug. x64 only, like every Windows target here (both plugin bridges are native). -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Platforms>x64</Platforms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- LibraryImport (SetParent in Hosting/PluginEditorHost) generates marshalling stubs that need unsafe code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EmptySpace.Dsp\EmptySpace.Dsp.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Assembly names, not project names: the VST2 plugin keeps its 1.1 assembly name
+         (EmptySpace.Plugin), and the VST3 module is "EmptySpace". -->
+    <InternalsVisibleTo Include="EmptySpace.Plugin" />
+    <InternalsVisibleTo Include="EmptySpace" />
+    <InternalsVisibleTo Include="EmptySpace.EditorPreview" />
+    <InternalsVisibleTo Include="EmptySpace.Vst3.Tests" />
+  </ItemGroup>
+
+</Project>

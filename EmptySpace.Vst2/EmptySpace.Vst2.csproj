@@ -1,0 +1,45 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- The VST2 plugin (VST.NET2-Plugin 2.1.10 targets net10.0-windows; the interop bridge is
+         native, so no AnyCPU). The assembly keeps its 1.1 name: VST.NET names the deploy folder's
+         files after it (EmptySpace.Plugin.dll is the bridge a host loads, EmptySpace.Plugin.net.vst2
+         this assembly), and installed copies, FL Studio's plugin database and saved projects point
+         at those names. -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Platforms>x64</Platforms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>EmptySpace.Plugin</AssemblyName>
+    <RootNamespace>EmptySpace.Vst2</RootNamespace>
+
+    <!-- The editor (EmptySpace.Ui) is WinForms; this also brings in the Microsoft.WindowsDesktop.App
+         framework the VST.NET editor helpers rely on. -->
+    <UseWindowsForms>true</UseWindowsForms>
+
+    <!-- Plugin metadata (some hosts surface these); the version comes from Directory.Build.props. -->
+    <Authors>EmptySpace</Authors>
+    <Company>EmptySpace</Company>
+    <Product>EmptySpace</Product>
+    <Description>EmptySpace - a simple algorithmic reverb (VST2 via VST.NET).</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="VST.NET2-Plugin" Version="2.1.10" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\EmptySpace.Dsp\EmptySpace.Dsp.csproj" />
+    <ProjectReference Include="..\EmptySpace.Ui\EmptySpace.Ui.csproj" />
+  </ItemGroup>
+
+  <!-- Copy debug symbols into the deploy folder so breakpoints bind when a host (FL Studio)
+       loads the plugin from deploy. Debug-only; keeps Release deploy clean. -->
+  <Target Name="CopyPdbsToDeploy" AfterTargets="Build" Condition="'$(Configuration)' == 'Debug'">
+    <ItemGroup>
+      <_DeployPdb Include="$(OutDir)*.pdb" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_DeployPdb)" DestinationFolder="$(OutDir)deploy" SkipUnchangedFiles="true" />
+  </Target>
+
+</Project>

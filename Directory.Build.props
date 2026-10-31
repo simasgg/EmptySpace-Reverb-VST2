@@ -1,0 +1,12 @@
+<Project>
+
+  <!-- The release version of every project. The editor's info block, the VST2 product version, the
+       VST3 class info and build-release.ps1 (the installer, zip and release-notes names) all read it
+       from here or from the built assemblies, so this is the one place a release bump happens. The
+       informational version stays the bare number, without the SDK's "+commit" suffix. -->
+  <PropertyGroup>
+    <Version>1.2.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+</Project>

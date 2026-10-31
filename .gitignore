@@ -485,7 +485,7 @@ $RECYCLE.BIN/
 *.swp
 
 # ===========================================================================
-# EmptySpace VST2 — project-specific
+# EmptySpace — project-specific
 # ===========================================================================
 
 # TestHarness renders (emptyspace_out.wav / emptyspace_dry.wav), written to the
@@ -506,3 +506,8 @@ emptyspace_*.wav
 # Releases, never committed.
 /dist/
 /installer/redist/
+
+# Markdown working notes stay local (PLAN.md, CLAUDE.md, CHANGELOG.md, INSTALL.md,
+# CODE-REVIEW.md, ...); only the README is published.
+*.md
+!README.md

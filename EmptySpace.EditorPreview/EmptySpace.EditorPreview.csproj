@@ -1,8 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- A developer tool: hosts the plugin's WinForms editor in a plain window so the GUI can be
-         run, clicked and debugged in the IDE without launching a DAW. x64 to match the plugin. -->
+    <!-- A developer tool: hosts the shared editor (EmptySpace.Ui) in a plain window, over an
+         in-memory parameter store seeded with the defaults, so the GUI can be run, clicked and
+         debugged in the IDE without a DAW or either plugin. x64 to match the editor. -->
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Platforms>x64</Platforms>
@@ -12,14 +13,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- VST.NET is a development-dependency package (its assemblies don't flow transitively through
-         the project reference), so reference it directly for the Jacobi.Vst.* types. -->
-    <PackageReference Include="VST.NET2-Plugin" Version="2.1.10" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <!-- Project reference so editing the editor and re-running rebuilds the plugin automatically. -->
-    <ProjectReference Include="..\EmptySpace.Plugin\EmptySpace.Plugin.csproj" />
+    <!-- Project reference so editing the editor and re-running rebuilds it automatically. -->
+    <ProjectReference Include="..\EmptySpace.Ui\EmptySpace.Ui.csproj" />
   </ItemGroup>
 
 </Project>

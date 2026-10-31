@@ -1,3 +1,5 @@
+using EmptySpace.Dsp.Parameters;
+
 namespace EmptySpace.Dsp.Shared;
 
 /// <summary>
@@ -5,10 +7,31 @@ namespace EmptySpace.Dsp.Shared;
 /// <see cref="ReverbMode"/>. Presets are pure data — a UI macro applied through the same parameter
 /// flow as any knob gesture — so the engines stay preset-unaware and every real-time invariant holds
 /// by construction. Values are stored in each parameter's raw units (normalized 0..1, pre-delay in
-/// milliseconds), matching <see cref="IReverbEngine"/>'s setters.
+/// milliseconds), matching <see cref="IReverbEngine"/>'s setters and <see cref="ParameterTable"/>'s
+/// plain values.
 /// </summary>
 public sealed record ReverbPreset(string Name, float Mix, float Size, float Damping, float Width, float PreDelayMs, float Bass, float ModDepth, float ModRate, float HighCut, float LowCut, float Diffusion, bool ModDrift, bool Freeze, ReverbMode Mode)
 {
+    /// <summary>This row's plain value for one parameter — the switches as 0/1, Mode as its index.</summary>
+    public float ValueOf(ParamId id) => id switch
+    {
+        ParamId.Mix => Mix,
+        ParamId.Size => Size,
+        ParamId.Damping => Damping,
+        ParamId.Width => Width,
+        ParamId.PreDelay => PreDelayMs,
+        ParamId.Freeze => Freeze ? 1f : 0f,
+        ParamId.Mode => (float)Mode,
+        ParamId.Bass => Bass,
+        ParamId.ModDepth => ModDepth,
+        ParamId.ModRate => ModRate,
+        ParamId.HighCut => HighCut,
+        ParamId.LowCut => LowCut,
+        ParamId.Diffusion => Diffusion,
+        ParamId.ModShape => ModDrift ? 1f : 0f,
+        _ => throw new ArgumentOutOfRangeException(nameof(id), id, null),
+    };
+
     public void Apply(IReverbEngine engine)
     {
         engine.Mix = Mix;

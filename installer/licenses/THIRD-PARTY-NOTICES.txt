@@ -1,0 +1,20 @@
+EmptySpace - third-party software
+=================================
+
+EmptySpace's DSP, editor and presets are its own. It is built on, or ships with, the following
+software, each under its own licence; the full texts are in this folder.
+
+  Component                               Licence         Used by                     Text
+  --------------------------------------  --------------  --------------------------  ------------
+  NPlug 0.6.2.380, NPlug.Proxy 2.0.2      BSD-2-Clause    VST3 plugin                 NPlug.txt
+  VST 3 SDK 3.8 (Steinberg)               MIT             VST3 plugin (via NPlug)     VST3-SDK.txt
+  VST.NET 2.1.10                          LGPL-2.1-only   VST2 plugin                 VST.NET.txt
+  .NET libraries (Microsoft.Extensions.*) MIT             VST2 plugin (via VST.NET)   dotnet.txt
+
+Installed when missing, by Microsoft's own installers and under their own terms:
+
+  .NET 10 Desktop Runtime (x64)                   both plugins
+  Visual C++ v14 Redistributable (x64)            the VST2 plugin only
+
+VST is a registered trademark of Steinberg Media Technologies GmbH, registered in Europe and
+other countries.

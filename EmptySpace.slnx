@@ -1,0 +1,23 @@
+<Solution>
+  <Configurations>
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="EmptySpace.Dsp/EmptySpace.Dsp.csproj" />
+  <Project Path="EmptySpace.Ui/EmptySpace.Ui.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="EmptySpace.Vst2/EmptySpace.Vst2.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="EmptySpace.Vst3/EmptySpace.Vst3.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="EmptySpace.EditorPreview/EmptySpace.EditorPreview.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+  <Project Path="EmptySpace.TestHarness/EmptySpace.TestHarness.csproj" />
+  <Project Path="EmptySpace.Tests/EmptySpace.Tests.csproj" />
+  <Project Path="EmptySpace.Vst3.Tests/EmptySpace.Vst3.Tests.csproj">
+    <Platform Solution="*|x64" Project="x64" />
+  </Project>
+</Solution>
