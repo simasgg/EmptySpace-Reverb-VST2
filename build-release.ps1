@@ -13,8 +13,9 @@
     4. Downloads the bundled prerequisites into installer\redist (cached; gitignored).
     5. Compiles installer\EmptySpace.iss with Inno Setup 6.
     6. Packs the portable zips (VST3, VST2), each with the licences.
-    7. Writes RELEASE-NOTES-<version>.md from the version's section of CHANGELOG.md, with the file
-       sizes and SHA-256 hashes appended.
+    7. Writes RELEASE-NOTES-<version>.md, the text for the GitHub release: the lead of the version's
+       CHANGELOG.md section (the text above its first ### heading; the ### sections under it are
+       the full record and stay out), with the file sizes and SHA-256 hashes appended.
     8. With -TestInstall, compiles a sandboxed variant of the installer and installs it silently
        into a temporary folder (no elevation, nothing outside that folder) twice: both plugins over
        what a 1.1 install leaves (its uninstaller inside the VST2 folder, which must go), then the
@@ -22,8 +23,8 @@
        plugins with tools\Test-PluginLoad.ps1, uninstalls (also when a check failed) and checks that
        nothing is left.
 
-    Output lands in dist\. The version comes from <Version> in Directory.Build.props, the single
-    place it is set.
+    Output lands in dist\<version>\, one folder per version. The version comes from <Version> in
+    Directory.Build.props, the single place it is set.
 
 .PARAMETER RefreshDownloads
     Downloads the two redistributables again instead of using the copies cached in
@@ -63,7 +64,7 @@ $installerDir = Join-Path $root 'installer'
 $issFile      = Join-Path $installerDir 'EmptySpace.iss'
 $licensesDir  = Join-Path $installerDir 'licenses'
 $redistDir    = Join-Path $installerDir 'redist'
-$distDir      = Join-Path $root 'dist'
+$distRoot     = Join-Path $root 'dist'
 $changelog    = Join-Path $root 'CHANGELOG.md'
 $loadTest     = Join-Path $root 'tools\Test-PluginLoad.ps1'
 $ps51         = "$env:WINDIR\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -202,6 +203,8 @@ function New-Zip([string]$zipPath, [hashtable]$layout)
     }
 }
 
+# The release note is the lead of the version's CHANGELOG.md section: the text above its first ###
+# heading. The ### sections under it (Added, Changed, Fixed, ...) are the full record.
 function Get-ReleaseNotes([string]$version)
 {
     if (-not (Test-Path $changelog))
@@ -226,18 +229,19 @@ function Get-ReleaseNotes([string]$version)
     $end = $lines.Count
     for ($i = $start; $i -lt $lines.Count; $i++)
     {
-        if ($lines[$i] -match '^## ')
+        if ($lines[$i] -match '^###? ')
         {
             $end = $i
             break
         }
     }
-    if ($start -ge $end)
+    $lead = if ($start -lt $end) { (($lines[$start..($end - 1)]) -join "`n").Trim() } else { '' }
+    if (-not $lead)
     {
-        Write-Warning "The CHANGELOG.md section for $version is empty."
+        Write-Warning "The CHANGELOG.md section for $version has no text above its first ### heading."
         return "EmptySpace $version"
     }
-    return (($lines[$start..($end - 1)]) -join "`n").Trim()
+    return $lead
 }
 
 function Invoke-LoadTest([string]$what, [string[]]$plugins, [switch]$SameProcess)
@@ -259,6 +263,7 @@ if (-not $version)
     throw 'Could not read <Version> from Directory.Build.props.'
 }
 $version = $version.Trim()
+$distDir = Join-Path $distRoot $version      # one folder per version, so releases never mix
 $includeVst2 = -not $NoVst2
 $dotnet = Find-Dotnet
 Write-Step "Building EmptySpace $version  (dotnet: $dotnet)"
@@ -527,8 +532,8 @@ if ($TestInstall)
 
 # --- summary ----------------------------------------------------------------------------------
 
-Write-Step 'Done'
-Get-ChildItem $distDir -File | Where-Object { $_.Name -like "*$version*" } | ForEach-Object {
+Write-Step "Done: $distDir"
+Get-ChildItem $distDir -File | ForEach-Object {
     Write-Host ("    {0}  ({1})" -f $_.Name, (Format-Size $_.Length))
 }
 Write-Host ''

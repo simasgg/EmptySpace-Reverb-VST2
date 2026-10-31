@@ -51,7 +51,7 @@
   #define RedistDir   "redist"
 #endif
 #ifndef OutputDir
-  #define OutputDir   "..\dist"
+  #define OutputDir   "..\dist\" + AppVersion
 #endif
 
 #define DotNetExe     "windowsdesktop-runtime-win-x64.exe"

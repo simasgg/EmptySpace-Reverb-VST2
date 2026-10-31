@@ -204,7 +204,7 @@ dotnet run --project EmptySpace.TestHarness -- --preset Cathedral input.wav out.
 # Run and debug the GUI in a plain window, no DAW
 dotnet run --project EmptySpace.EditorPreview -c Debug -p:Platform=x64
 
-# Build the release artifacts into dist\  (needs Inno Setup 6)
+# Build the release artifacts into dist\<version>\  (needs Inno Setup 6)
 .\build-release.ps1 -TestInstall
 ```
 

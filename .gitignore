@@ -501,9 +501,9 @@ emptyspace_*.wav
 .claude/settings.local.json
 .claude/*.tmp.*
 
-# Release artifacts (build-release.ps1): the installer + portable zip, and the cached
-# Microsoft redistributables it bundles. Both are large binaries - published to GitHub
-# Releases, never committed.
+# Release artifacts (build-release.ps1): dist/<version>/ holds each release's installer,
+# portable zips and notes; installer/redist/ caches the Microsoft redistributables the
+# installer bundles. Large binaries - published to GitHub Releases, never committed.
 /dist/
 /installer/redist/
 
